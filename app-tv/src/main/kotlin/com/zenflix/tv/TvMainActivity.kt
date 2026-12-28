@@ -1,0 +1,181 @@
+package com.zenflix.tv
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import androidx.tv.material3.Tab
+import androidx.tv.material3.TabRow
+import androidx.tv.material3.Text
+import com.zenflix.core.database.DeviceProfiler
+import com.zenflix.core.database.ZenflixPrefs
+import com.zenflix.core.model.PlayerSettingsPrefs
+import com.zenflix.core.ui.theme.ZenflixColors
+import com.zenflix.core.ui.theme.ZenflixTheme
+import com.zenflix.core.ui.vm.BrowseViewModel
+import com.zenflix.core.ui.vm.DetailViewModel
+import com.zenflix.core.ui.vm.HomeViewModel
+import com.zenflix.core.ui.vm.LibraryViewModel
+import com.zenflix.core.ui.vm.PlayerViewModel
+import com.zenflix.core.ui.vm.SearchViewModel
+import com.zenflix.core.ui.vm.TonightViewModel
+import com.zenflix.tv.ui.TvBrowseScreen
+import com.zenflix.tv.ui.TvDetailScreen
+import com.zenflix.tv.ui.TvHomeScreen
+import com.zenflix.tv.ui.TvPlayerScreen
+import com.zenflix.tv.ui.TvSearchScreen
+import com.zenflix.tv.ui.TvTonightAndLibraryScreen
+import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
+
+@AndroidEntryPoint
+class TvMainActivity : ComponentActivity() {
+
+    @Inject lateinit var prefs: ZenflixPrefs
+    @Inject lateinit var deviceProfiler: DeviceProfiler
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        setContent {
+            val settings by prefs.settings.collectAsStateWithLifecycle(initialValue = PlayerSettingsPrefs())
+            val isLite = deviceProfiler.shouldUseLiteEffects(settings.liteGraphicsMode)
+
+            ZenflixTheme(isLiteMode = isLite) {
+                val navController = rememberNavController()
+                val backStack by navController.currentBackStackEntryAsState()
+                val route = backStack?.destination?.route
+
+                val topRoutes = listOf(
+                    "tv_home" to "Home",
+                    "tv_browse" to "Browse",
+                    "tv_search" to "Search",
+                    "tv_library" to "Library & Tonight"
+                )
+                val selectedIdx = topRoutes.indexOfFirst { it.first == route }
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(ZenflixColors.Background)
+                ) {
+                    if (selectedIdx >= 0) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 48.dp, vertical = 14.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "ZENFLIX",
+                                color = ZenflixColors.Primary,
+                                fontSize = 22.sp,
+                                fontWeight = FontWeight.Black,
+                                letterSpacing = 2.sp
+                            )
+                            TabRow(selectedTabIndex = selectedIdx) {
+                                topRoutes.forEachIndexed { idx, (r, label) ->
+                                    Tab(
+                                        selected = selectedIdx == idx,
+                                        onFocus = {},
+                                        onClick = {
+                                            navController.navigate(r) {
+                                                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                                                launchSingleTop = true
+                                                restoreState = true
+                                            }
+                                        }
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            color = if (selectedIdx == idx) Color.Black else Color.White,
+                                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    NavHost(
+                        navController = navController,
+                        startDestination = "tv_home",
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        composable("tv_home") {
+                            val vm: HomeViewModel = hiltViewModel()
+                            TvHomeScreen(
+                                vm = vm,
+                                onOpenTitle = { id -> navController.navigate("tv_detail/$id") },
+                                onPlayTitle = { id, s, e -> navController.navigate("tv_player/$id/${s ?: 0}/${e ?: 0}") }
+                            )
+                        }
+                        composable("tv_browse") {
+                            val vm: BrowseViewModel = hiltViewModel()
+                            TvBrowseScreen(vm = vm, onOpenTitle = { id -> navController.navigate("tv_detail/$id") })
+                        }
+                        composable("tv_search") {
+                            val vm: SearchViewModel = hiltViewModel()
+                            TvSearchScreen(vm = vm, onOpenTitle = { id -> navController.navigate("tv_detail/$id") })
+                        }
+                        composable("tv_library") {
+                            val tonightVm: TonightViewModel = hiltViewModel()
+                            val libraryVm: LibraryViewModel = hiltViewModel()
+                            TvTonightAndLibraryScreen(
+                                tonightVm = tonightVm,
+                                libraryVm = libraryVm,
+                                onOpenTitle = { id -> navController.navigate("tv_detail/$id") }
+                            )
+                        }
+                        composable(
+                            route = "tv_detail/{titleId}",
+                            arguments = listOf(navArgument("titleId") { type = NavType.StringType })
+                        ) {
+                            val vm: DetailViewModel = hiltViewModel()
+                            TvDetailScreen(
+                                vm = vm,
+                                onBack = { navController.popBackStack() },
+                                onPlay = { id, s, e -> navController.navigate("tv_player/$id/${s ?: 0}/${e ?: 0}") },
+                                onOpenTitle = { id -> navController.navigate("tv_detail/$id") }
+                            )
+                        }
+                        composable(
+                            route = "tv_player/{titleId}/{season}/{episode}",
+                            arguments = listOf(
+                                navArgument("titleId") { type = NavType.StringType },
+                                navArgument("season") { type = NavType.IntType },
+                                navArgument("episode") { type = NavType.IntType }
+                            )
+                        ) {
+                            val vm: PlayerViewModel = hiltViewModel()
+                            TvPlayerScreen(vm = vm, onBack = { navController.popBackStack() })
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

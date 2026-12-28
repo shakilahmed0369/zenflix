@@ -1,0 +1,682 @@
+package com.zenflix.app.ui
+
+import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Casino
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DownloadDone
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.ScrollableTabRow
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.compose.AsyncImage
+import com.zenflix.core.model.DownloadStatus
+import com.zenflix.core.model.LibraryFolder
+import com.zenflix.core.model.LiteGraphicsMode
+import com.zenflix.core.model.UserProfile
+import com.zenflix.core.network.ImageUrlResolver
+import com.zenflix.core.ui.components.BadgePill
+import com.zenflix.core.ui.components.PosterCard
+import com.zenflix.core.ui.theme.ZenflixColors
+import com.zenflix.core.ui.vm.FranchisesViewModel
+import com.zenflix.core.ui.vm.LibraryViewModel
+import com.zenflix.core.ui.vm.ScheduleViewModel
+import com.zenflix.core.ui.vm.TonightViewModel
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+@Composable
+fun MobileLibraryScreen(
+    vm: LibraryViewModel,
+    onOpenTitle: (String) -> Unit,
+    onPlayOffline: (String) -> Unit
+) {
+    val state by vm.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var selectedTab by remember { mutableIntStateOf(0) }
+    var selectedFolder by remember { mutableStateOf<LibraryFolder?>(null) }
+    var showCreateListDialog by remember { mutableStateOf(false) }
+    var showProfileDialog by remember { mutableStateOf(false) }
+    var pinPromptProfile by remember { mutableStateOf<UserProfile?>(null) }
+
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri ?: return@rememberLauncherForActivityResult
+        runCatching {
+            context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+        }.getOrNull()?.let { vm.importBackupJson(it) }
+    }
+
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        uri ?: return@rememberLauncherForActivityResult
+        scope.launch {
+            val payload = vm.exportBackupJson()
+            runCatching {
+                context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(payload) }
+            }
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(ZenflixColors.Background)
+    ) {
+        // Header with Active Profile switcher
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("Library & Local Data", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(ZenflixColors.SurfaceElevated)
+                    .clickable { showProfileDialog = true }
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .background(Color.hsl(state.activeProfile.avatarHue.toFloat(), 0.6f, 0.45f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(state.activeProfile.name.take(1).uppercase(), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
+                Spacer(Modifier.width(6.dp))
+                Text(state.activeProfile.name, color = Color.White, fontSize = 12.sp)
+            }
+        }
+
+        ScrollableTabRow(
+            selectedTabIndex = selectedTab,
+            containerColor = ZenflixColors.Surface,
+            edgePadding = 12.dp
+        ) {
+            listOf("Saved", "Lists", "History", "Downloads", "Settings").forEachIndexed { idx, label ->
+                Tab(
+                    selected = selectedTab == idx,
+                    onClick = { selectedTab = idx },
+                    text = { Text(label, fontSize = 13.sp, maxLines = 1) }
+                )
+            }
+        }
+
+        when (selectedTab) {
+            0 -> {
+                // Library Folders
+                LazyRow(
+                    contentPadding = PaddingValues(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    item {
+                        FilterChip(
+                            selected = selectedFolder == null,
+                            onClick = { selectedFolder = null },
+                            label = { Text("All (${state.libraryItems.size})") }
+                        )
+                    }
+                    items(LibraryFolder.entries) { f ->
+                        val cnt = state.libraryItems.count { it.folder == f }
+                        FilterChip(
+                            selected = selectedFolder == f,
+                            onClick = { selectedFolder = f },
+                            label = { Text("${f.label} ($cnt)") }
+                        )
+                    }
+                }
+
+                val filtered = state.libraryItems.filter { selectedFolder == null || it.folder == selectedFolder }
+                if (filtered.isEmpty()) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text("No titles saved here yet.", color = ZenflixColors.OnSurfaceMuted)
+                    }
+                } else {
+                    LazyVerticalGrid(
+                        columns = GridCells.Adaptive(112.dp),
+                        contentPadding = PaddingValues(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        items(filtered, key = { it.titleId }) { entry ->
+                            entry.titleSnapshot?.let { card ->
+                                PosterCard(card = card, onClick = { onOpenTitle(card.id) }, widthDp = 120)
+                            }
+                        }
+                    }
+                }
+            }
+
+            1 -> {
+                // Custom Lists
+                Column(Modifier.fillMaxSize().padding(16.dp)) {
+                    Button(onClick = { showCreateListDialog = true }, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Filled.Add, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Create Custom List")
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(state.customLists, key = { it.id }) { list ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(ZenflixColors.Surface)
+                                    .padding(14.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column {
+                                    Text(list.name, color = Color.White, fontWeight = FontWeight.SemiBold)
+                                    Text("${list.itemIds.size} titles", color = ZenflixColors.OnSurfaceMuted, fontSize = 12.sp)
+                                }
+                                IconButton(onClick = { vm.deleteCustomList(list.id) }) {
+                                    Icon(Icons.Filled.Delete, contentDescription = "Delete", tint = ZenflixColors.OnSurfaceMuted)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            2 -> {
+                // Watch History
+                Column(Modifier.fillMaxSize().padding(16.dp)) {
+                    if (state.history.isNotEmpty()) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            TextButton(onClick = vm::clearHistory) { Text("Clear History", color = Color(0xFFFF6B6B)) }
+                        }
+                    }
+                    val fmt = remember { SimpleDateFormat("MMM d, yyyy · HH:mm", Locale.getDefault()) }
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(state.history, key = { it.id }) { h ->
+                            val card = h.titleSnapshot
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(ZenflixColors.Surface)
+                                    .clickable { onOpenTitle(h.titleId) }
+                                    .padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(card?.title ?: h.titleId, color = Color.White, fontWeight = FontWeight.SemiBold)
+                                    Text(
+                                        "${if (h.episodeKey == "m") "Movie" else h.episodeKey.uppercase()} · ${h.percent}% · ${fmt.format(Date(h.watchedAt))}",
+                                        color = ZenflixColors.OnSurfaceMuted,
+                                        fontSize = 12.sp
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            3 -> {
+                // Offline Downloads
+                LazyColumn(
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    items(state.downloads, key = { it.id }) { dl ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(ZenflixColors.Surface)
+                                .clickable(enabled = dl.status == DownloadStatus.COMPLETED) {
+                                    onPlayOffline(dl.titleId)
+                                }
+                                .padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(dl.titleName, color = Color.White, fontWeight = FontWeight.SemiBold)
+                                Text(dl.fileName, color = ZenflixColors.OnSurfaceMuted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Spacer(Modifier.height(6.dp))
+                                if (dl.status == DownloadStatus.DOWNLOADING || dl.status == DownloadStatus.QUEUED) {
+                                    LinearProgressIndicator(
+                                        progress = { dl.progressPercent / 100f },
+                                        modifier = Modifier.fillMaxWidth().height(4.dp)
+                                    )
+                                    Text("${dl.progressPercent}% (${dl.downloadedBytes / (1024 * 1024)} MB)", color = ZenflixColors.Secondary, fontSize = 11.sp)
+                                } else {
+                                    Text(dl.status.name, color = if (dl.status == DownloadStatus.COMPLETED) ZenflixColors.Green else Color(0xFFFF6B6B), fontSize = 11.sp)
+                                }
+                            }
+                            if (dl.status == DownloadStatus.COMPLETED) {
+                                IconButton(onClick = { onPlayOffline(dl.titleId) }) {
+                                    Icon(Icons.Filled.PlayArrow, contentDescription = "Play offline", tint = ZenflixColors.Green)
+                                }
+                            }
+                            IconButton(onClick = { vm.deleteDownload(dl.id) }) {
+                                Icon(Icons.Filled.Delete, contentDescription = "Delete", tint = ZenflixColors.OnSurfaceMuted)
+                            }
+                        }
+                    }
+                }
+            }
+
+            4 -> {
+                // Settings & Local Backup
+                LazyColumn(
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    item {
+                        Text("Performance & Compatibility", color = ZenflixColors.Secondary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            LiteGraphicsMode.entries.forEach { mode ->
+                                FilterChip(
+                                    selected = state.settings.liteGraphicsMode == mode,
+                                    onClick = { vm.setLiteMode(mode) },
+                                    label = { Text(mode.label, fontSize = 12.sp) }
+                                )
+                            }
+                        }
+                    }
+                    item {
+                        SettingSwitchRow("Prefer Dub for Anime", state.settings.preferDubForAnime) { checked ->
+                            vm.updateSettings { it.copy(preferDubForAnime = checked) }
+                        }
+                        SettingSwitchRow("Auto-Skip Intro", state.settings.autoSkipIntro) { checked ->
+                            vm.updateSettings { it.copy(autoSkipIntro = checked) }
+                        }
+                        SettingSwitchRow("Auto-Skip Credits", state.settings.autoSkipCredits) { checked ->
+                            vm.updateSettings { it.copy(autoSkipCredits = checked) }
+                        }
+                        SettingSwitchRow("Auto-Play Next Episode", state.settings.autoPlayNext) { checked ->
+                            vm.updateSettings { it.copy(autoPlayNext = checked) }
+                        }
+                    }
+                    item {
+                        Text("Local Data Backup (No Login Needed)", color = ZenflixColors.Secondary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        Spacer(Modifier.height(6.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Button(onClick = { exportLauncher.launch("zenflix-backup.json") }, modifier = Modifier.weight(1f)) {
+                                Text("Export JSON")
+                            }
+                            OutlinedButton(onClick = { importLauncher.launch(arrayOf("application/json")) }, modifier = Modifier.weight(1f)) {
+                                Text("Import JSON", color = Color.White)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showCreateListDialog) {
+        var name by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showCreateListDialog = false },
+            title = { Text("New Custom List") },
+            text = { OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("List name") }, singleLine = true) },
+            confirmButton = {
+                TextButton(onClick = { if (name.isNotBlank()) vm.createCustomList(name); showCreateListDialog = false }) { Text("Create") }
+            },
+            dismissButton = { TextButton(onClick = { showCreateListDialog = false }) { Text("Cancel") } }
+        )
+    }
+
+    if (showProfileDialog) {
+        var newName by remember { mutableStateOf("") }
+        var isKids by remember { mutableStateOf(false) }
+        var pin by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showProfileDialog = false },
+            title = { Text("Local Profiles (${state.profiles.size}/5)") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    state.profiles.forEach { p ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (p.id == state.activeProfile.id) MaterialTheme.colorScheme.primary.copy(alpha = 0.2f) else ZenflixColors.SurfaceElevated)
+                                .clickable {
+                                    if (state.activeProfile.isKids && state.activeProfile.hasPin && !p.isKids) {
+                                        pinPromptProfile = p
+                                    } else {
+                                        vm.switchProfile(p.id)
+                                        showProfileDialog = false
+                                    }
+                                }
+                                .padding(10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(p.name, fontWeight = FontWeight.SemiBold)
+                                if (p.isKids) {
+                                    Spacer(Modifier.width(6.dp))
+                                    BadgePill("KIDS ${p.kidMaxAge}+", textColor = ZenflixColors.Secondary)
+                                }
+                                if (p.hasPin) {
+                                    Spacer(Modifier.width(4.dp))
+                                    Icon(Icons.Filled.Lock, contentDescription = null, modifier = Modifier.size(14.dp))
+                                }
+                            }
+                            if (state.profiles.size > 1 && p.id != "main") {
+                                IconButton(onClick = { vm.deleteProfile(p.id) }, modifier = Modifier.size(24.dp)) {
+                                    Icon(Icons.Filled.Delete, contentDescription = "Delete")
+                                }
+                            }
+                        }
+                    }
+
+                    if (state.profiles.size < 5) {
+                        OutlinedTextField(value = newName, onValueChange = { newName = it }, label = { Text("New profile name") }, singleLine = true)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(checked = isKids, onCheckedChange = { isKids = it })
+                            Text("Kids Profile (12+ limit)")
+                        }
+                        if (isKids) {
+                            OutlinedTextField(
+                                value = pin,
+                                onValueChange = { pin = it.take(6) },
+                                label = { Text("Exit PIN (4 digits)") },
+                                visualTransformation = PasswordVisualTransformation(),
+                                singleLine = true
+                            )
+                        }
+                        Button(onClick = {
+                            if (newName.isNotBlank()) {
+                                vm.createProfile(newName, if (isKids) 12 else null, if (isKids) pin else null)
+                                newName = ""; pin = ""; isKids = false
+                            }
+                        }, modifier = Modifier.fillMaxWidth()) { Text("Add Profile") }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showProfileDialog = false }) { Text("Close") } }
+        )
+    }
+
+    pinPromptProfile?.let { targetProfile ->
+        var enteredPin by remember { mutableStateOf("") }
+        var pinErr by remember { mutableStateOf(false) }
+        AlertDialog(
+            onDismissRequest = { pinPromptProfile = null },
+            title = { Text("Enter Kids Exit PIN") },
+            text = {
+                Column {
+                    OutlinedTextField(
+                        value = enteredPin,
+                        onValueChange = { enteredPin = it; pinErr = false },
+                        label = { Text("PIN") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        isError = pinErr
+                    )
+                    if (pinErr) Text("Incorrect PIN", color = Color(0xFFFF6B6B), fontSize = 12.sp)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    scope.launch {
+                        if (vm.verifyPin(state.activeProfile.id, enteredPin)) {
+                            vm.switchProfile(targetProfile.id)
+                            pinPromptProfile = null
+                            showProfileDialog = false
+                        } else {
+                            pinErr = true
+                        }
+                    }
+                }) { Text("Unlock") }
+            },
+            dismissButton = { TextButton(onClick = { pinPromptProfile = null }) { Text("Cancel") } }
+        )
+    }
+}
+
+@Composable
+private fun SettingSwitchRow(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, color = Color.White, fontSize = 14.sp)
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+@Composable
+fun MobileDiscoverHubScreen(
+    scheduleVm: ScheduleViewModel,
+    tonightVm: TonightViewModel,
+    franchisesVm: FranchisesViewModel,
+    onOpenTitle: (String) -> Unit
+) {
+    var tab by remember { mutableIntStateOf(0) }
+    Column(Modifier.fillMaxSize().background(ZenflixColors.Background)) {
+        TabRow(selectedTabIndex = tab, containerColor = ZenflixColors.Surface) {
+            listOf("Tonight", "Schedule", "Franchises").forEachIndexed { idx, label ->
+                Tab(selected = tab == idx, onClick = { tab = idx }, text = { Text(label) })
+            }
+        }
+        when (tab) {
+            0 -> MobileTonightTab(tonightVm, onOpenTitle)
+            1 -> MobileScheduleTab(scheduleVm, onOpenTitle)
+            2 -> MobileFranchisesTab(franchisesVm, onOpenTitle)
+        }
+    }
+}
+
+@Composable
+private fun MobileTonightTab(vm: TonightViewModel, onOpenTitle: (String) -> Unit) {
+    val state by vm.uiState.collectAsStateWithLifecycle()
+    Column(Modifier.fillMaxSize().padding(16.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("What to watch tonight?", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Button(onClick = vm::rollPicks) {
+                Icon(Icons.Filled.Casino, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("Spin 5")
+            }
+        }
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp)) {
+            items(listOf("" to "Any Mood", "thrilling" to "Thrilling", "funny" to "Funny", "warm" to "Feel-Good", "scary" to "Scary", "smart" to "Smart")) { (k, label) ->
+                FilterChip(selected = state.mood == k, onClick = { vm.setMood(k) }, label = { Text(label) })
+            }
+        }
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(listOf(null to "Any time", 90 to "< 1.5h", 120 to "< 2h", 180 to "< 3h")) { (mins, label) ->
+                FilterChip(selected = state.maxMinutes == mins, onClick = { vm.setMaxMinutes(mins) }, label = { Text(label) })
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        if (state.isLoading) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        } else {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(state.picks, key = { it.id }) { card ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(ZenflixColors.Surface)
+                            .clickable { onOpenTitle(card.id) }
+                            .padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        AsyncImage(
+                            model = ImageUrlResolver.resolvePoster(card.poster, 240),
+                            contentDescription = card.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.width(64.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(6.dp))
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(card.title, color = Color.White, fontWeight = FontWeight.Bold)
+                            Text("${card.year} · ${card.genres.take(2).joinToString(" · ")}", color = ZenflixColors.OnSurfaceMuted, fontSize = 12.sp)
+                            card.rating?.let { Text("★ %.1f".format(it), color = ZenflixColors.Gold, fontSize = 12.sp) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MobileScheduleTab(vm: ScheduleViewModel, onOpenTitle: (String) -> Unit) {
+    val state by vm.uiState.collectAsStateWithLifecycle()
+    val filtered = state.allEntries.filter { state.selectedKind.isEmpty() || it.kind == state.selectedKind }.take(100)
+    Column(Modifier.fillMaxSize()) {
+        LazyRow(contentPadding = PaddingValues(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(listOf("" to "All", "episode" to "TV", "anime" to "Anime", "digital" to "Digital", "theatre" to "Theatres")) { (k, label) ->
+                FilterChip(selected = state.selectedKind == k, onClick = { vm.setKind(k) }, label = { Text(label) })
+            }
+        }
+        if (state.isLoading) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        } else {
+            LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(filtered) { entry ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(ZenflixColors.Surface)
+                            .clickable { onOpenTitle(entry.title.id) }
+                            .padding(12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(entry.title.title, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            val epLabel = if (entry.season > 0) "S${entry.season} E${entry.episode} ${entry.episodeName}" else entry.kind.uppercase()
+                            Text(epLabel.trim(), color = ZenflixColors.OnSurfaceMuted, fontSize = 12.sp)
+                        }
+                        BadgePill(entry.dateStr ?: entry.kind.uppercase(), textColor = ZenflixColors.Secondary)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MobileFranchisesTab(vm: FranchisesViewModel, onOpenTitle: (String) -> Unit) {
+    val state by vm.uiState.collectAsStateWithLifecycle()
+    val detail = state.selectedDetail
+    if (detail != null) {
+        Column(Modifier.fillMaxSize()) {
+            Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { vm.loadFranchises() }) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White)
+                    }
+                    Text(detail.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                }
+                Button(onClick = { vm.addAllToLibrary(detail) }) { Text("Add All") }
+            }
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(112.dp),
+                contentPadding = PaddingValues(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                items(detail.titles, key = { it.id }) { card ->
+                    PosterCard(card = card, onClick = { onOpenTitle(card.id) }, widthDp = 120)
+                }
+            }
+        }
+    } else {
+        if (state.isLoading) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        } else {
+            LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(state.franchises, key = { it.slug }) { fran ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(ZenflixColors.Surface)
+                            .clickable { vm.openFranchise(fran.slug) }
+                            .padding(14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(fran.name, color = Color.White, fontWeight = FontWeight.SemiBold)
+                        if (fran.titleCount > 0) BadgePill("${fran.titleCount} titles")
+                    }
+                }
+            }
+        }
+    }
+}

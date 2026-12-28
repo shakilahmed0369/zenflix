@@ -1,0 +1,242 @@
+package com.zenflix.app
+
+import android.app.PictureInPictureParams
+import android.os.Build
+import android.os.Bundle
+import android.util.Rational
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.zenflix.app.ui.MobileBrowseScreen
+import com.zenflix.app.ui.MobileDetailScreen
+import com.zenflix.app.ui.MobileDiscoverHubScreen
+import com.zenflix.app.ui.MobileHomeScreen
+import com.zenflix.app.ui.MobileLibraryScreen
+import com.zenflix.app.ui.MobilePlayerScreen
+import com.zenflix.app.ui.MobileSearchScreen
+import com.zenflix.core.database.DeviceProfiler
+import com.zenflix.core.database.ZenflixPrefs
+import com.zenflix.core.ui.theme.ZenflixColors
+import com.zenflix.core.ui.theme.ZenflixTheme
+import com.zenflix.core.ui.vm.BrowseViewModel
+import com.zenflix.core.ui.vm.DetailViewModel
+import com.zenflix.core.ui.vm.FranchisesViewModel
+import com.zenflix.core.ui.vm.HomeViewModel
+import com.zenflix.core.ui.vm.LibraryViewModel
+import com.zenflix.core.ui.vm.PlayerViewModel
+import com.zenflix.core.ui.vm.ScheduleViewModel
+import com.zenflix.core.ui.vm.SearchViewModel
+import com.zenflix.core.ui.vm.TonightViewModel
+import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
+
+private data class TopTab(val route: String, val label: String, val icon: ImageVector)
+
+@AndroidEntryPoint
+class MainActivity : ComponentActivity() {
+
+    @Inject lateinit var prefs: ZenflixPrefs
+    @Inject lateinit var deviceProfiler: DeviceProfiler
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        )
+
+        setContent {
+            val settings by prefs.settings.collectAsStateWithLifecycle(initialValue = com.zenflix.core.model.PlayerSettingsPrefs())
+            val isLite = deviceProfiler.shouldUseLiteEffects(settings.liteGraphicsMode)
+
+            ZenflixTheme(isLiteMode = isLite) {
+                val navController = rememberNavController()
+                val backStackEntry by navController.currentBackStackEntryAsState()
+                val currentRoute = backStackEntry?.destination?.route
+
+                val tabs = listOf(
+                    TopTab("home", "Home", Icons.Filled.Home),
+                    TopTab("browse", "Browse", Icons.Filled.Explore),
+                    TopTab("search", "Search", Icons.Filled.Search),
+                    TopTab("discover", "Tonight+", Icons.Filled.CalendarMonth),
+                    TopTab("library", "Library", Icons.Filled.Bookmark)
+                )
+                val showBottomBar = tabs.any { it.route == currentRoute }
+
+                Scaffold(
+                    containerColor = ZenflixColors.Background,
+                    bottomBar = {
+                        if (showBottomBar) {
+                            NavigationBar(containerColor = ZenflixColors.Surface) {
+                                tabs.forEach { tab ->
+                                    NavigationBarItem(
+                                        selected = currentRoute == tab.route,
+                                        onClick = {
+                                            navController.navigate(tab.route) {
+                                                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                                                launchSingleTop = true
+                                                restoreState = true
+                                            }
+                                        },
+                                        icon = { Icon(tab.icon, contentDescription = tab.label) },
+                                        label = { Text(tab.label) }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                ) { innerPadding ->
+                    NavHost(
+                        navController = navController,
+                        startDestination = "home",
+                        modifier = Modifier.padding(innerPadding)
+                    ) {
+                        composable("home") {
+                            val vm: HomeViewModel = hiltViewModel()
+                            MobileHomeScreen(
+                                vm = vm,
+                                onOpenTitle = { id -> navController.navigate("detail/$id") },
+                                onPlayTitle = { id, s, e ->
+                                    navController.navigate("player/$id/${s ?: 0}/${e ?: 0}")
+                                },
+                                onOpenBrowseCategory = { type, cat, genre ->
+                                    navController.navigate("browse?type=$type&cat=$cat&genre=$genre")
+                                },
+                                onOpenProfiles = { navController.navigate("library") },
+                                onOpenSearch = { navController.navigate("search") }
+                            )
+                        }
+
+                        composable(
+                            route = "browse?type={type}&cat={cat}&genre={genre}",
+                            arguments = listOf(
+                                navArgument("type") { defaultValue = "" },
+                                navArgument("cat") { defaultValue = "" },
+                                navArgument("genre") { defaultValue = "" }
+                            )
+                        ) { entry ->
+                            val vm: BrowseViewModel = hiltViewModel()
+                            val t = entry.arguments?.getString("type").orEmpty()
+                            val c = entry.arguments?.getString("cat").orEmpty()
+                            val g = entry.arguments?.getString("genre").orEmpty()
+                            if (t.isNotEmpty() || c.isNotEmpty() || g.isNotEmpty()) {
+                                androidx.compose.runtime.LaunchedEffect(t, c, g) {
+                                    vm.setPresetCategory(type = t, cat = c, genre = g)
+                                }
+                            }
+                            MobileBrowseScreen(
+                                vm = vm,
+                                onOpenTitle = { id -> navController.navigate("detail/$id") }
+                            )
+                        }
+
+                        composable("browse") {
+                            val vm: BrowseViewModel = hiltViewModel()
+                            MobileBrowseScreen(
+                                vm = vm,
+                                onOpenTitle = { id -> navController.navigate("detail/$id") }
+                            )
+                        }
+
+                        composable("search") {
+                            val vm: SearchViewModel = hiltViewModel()
+                            MobileSearchScreen(
+                                vm = vm,
+                                onOpenTitle = { id -> navController.navigate("detail/$id") }
+                            )
+                        }
+
+                        composable("discover") {
+                            val scheduleVm: ScheduleViewModel = hiltViewModel()
+                            val tonightVm: TonightViewModel = hiltViewModel()
+                            val franchisesVm: FranchisesViewModel = hiltViewModel()
+                            MobileDiscoverHubScreen(
+                                scheduleVm = scheduleVm,
+                                tonightVm = tonightVm,
+                                franchisesVm = franchisesVm,
+                                onOpenTitle = { id -> navController.navigate("detail/$id") }
+                            )
+                        }
+
+                        composable("library") {
+                            val vm: LibraryViewModel = hiltViewModel()
+                            MobileLibraryScreen(
+                                vm = vm,
+                                onOpenTitle = { id -> navController.navigate("detail/$id") },
+                                onPlayOffline = { id -> navController.navigate("player/$id/0/0") }
+                            )
+                        }
+
+                        composable(
+                            route = "detail/{titleId}",
+                            arguments = listOf(navArgument("titleId") { type = NavType.StringType })
+                        ) {
+                            val vm: DetailViewModel = hiltViewModel()
+                            MobileDetailScreen(
+                                vm = vm,
+                                onBack = { navController.popBackStack() },
+                                onPlay = { id, s, e ->
+                                    navController.navigate("player/$id/${s ?: 0}/${e ?: 0}")
+                                },
+                                onOpenTitle = { id -> navController.navigate("detail/$id") },
+                                onOpenFranchise = { navController.navigate("discover") }
+                            )
+                        }
+
+                        composable(
+                            route = "player/{titleId}/{season}/{episode}",
+                            arguments = listOf(
+                                navArgument("titleId") { type = NavType.StringType },
+                                navArgument("season") { type = NavType.IntType },
+                                navArgument("episode") { type = NavType.IntType }
+                            )
+                        ) {
+                            val vm: PlayerViewModel = hiltViewModel()
+                            MobilePlayerScreen(
+                                vm = vm,
+                                onBack = { navController.popBackStack() },
+                                onEnterPip = { enterPipIfSupported() }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun enterPipIfSupported() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val params = PictureInPictureParams.Builder()
+                .setAspectRatio(Rational(16, 9))
+                .build()
+            enterPictureInPictureMode(params)
+        }
+    }
+}
