@@ -1,210 +1,469 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Zenflix — Watch Movies, Series &amp; Anime on Android</title>
-  <meta name="description" content="Watch movies, series, anime, and dramas on your Android phone or TV. Free download, subtitles, offline downloads, and local profiles with no account needed." />
-  <meta property="og:title" content="Zenflix — Movies, Series &amp; Anime on Android" />
-  <meta property="og:description" content="Watch on your Android phone or TV with no account needed." />
-  <meta property="og:image" content="assets/hero-showcase.webp" />
-  <meta name="theme-color" content="#06090F" />
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2306090F'/%3E%3Cpath d='M18 16h28v8L28 40h18v8H18v-8l18-16H18z' fill='%23E50914'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="styles.css" />
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Zenflix — Stream Movies &amp; Shows on Android Mobile and TV</title>
+  <meta name="description" content="Download Zenflix v1.0.0 for Android phones and Android TV. Fast streaming with subtitles, dub tracks, quality selection, and zero accounts.">
+  <meta name="theme-color" content="#06090F">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <header class="topbar">
-    <div class="container topbar-inner">
-      <a href="#top" class="wordmark" aria-label="Zenflix">ZENFLIX</a>
-      <div class="topbar-actions">
-        <button type="button" id="themeToggle" class="theme-btn" aria-label="Switch appearance" title="Switch appearance">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-            <circle cx="12" cy="12" r="4"></circle>
-            <path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41"></path>
+
+  <header class="site-header" id="top">
+    <div class="container header-inner">
+      <a href="#top" class="brand" aria-label="Zenflix Home">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32" width="28" height="28" fill="none">
+            <rect width="32" height="32" rx="8" fill="#E50914"/>
+            <path d="M9 10H23L11.5 22H23" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="23.5" cy="9.5" r="2.2" fill="#FEB78D"/>
           </svg>
+        </span>
+        <span class="brand-wordmark">ZENFLIX</span>
+      </a>
+
+      <nav class="main-nav" aria-label="Primary Navigation">
+        <a href="#showcase">Inside the App</a>
+        <a href="#player">Player</a>
+        <a href="#download">Download APK</a>
+        <a href="#faq">FAQ</a>
+      </nav>
+
+      <div class="header-actions">
+        <a class="nav-link-muted" href="https://github.com/shakilahmed0369/zenflix" target="_blank" rel="noopener noreferrer">Source</a>
+        <a class="btn btn-primary btn-sm" href="#download">Get the App</a>
+        <button class="menu-toggle" type="button" aria-label="Toggle navigation" aria-expanded="false" aria-controls="mobile-drawer">
+          <span></span>
+          <span></span>
+          <span></span>
         </button>
-        <a href="#download" class="btn btn-red btn-sm">Download</a>
       </div>
+    </div>
+
+    <div class="mobile-drawer" id="mobile-drawer" hidden>
+      <a href="#showcase">Inside the App</a>
+      <a href="#player">Player</a>
+      <a href="#download">Download APK</a>
+      <a href="#faq">FAQ</a>
+      <a href="https://github.com/shakilahmed0369/zenflix" target="_blank" rel="noopener noreferrer">GitHub Source</a>
     </div>
   </header>
 
-  <main id="top">
-    <!-- Hero -->
-    <section class="hero">
-      <div class="hero-backdrop" aria-hidden="true">
-        <img src="assets/hero-showcase.webp" alt="" width="1280" height="720" fetchpriority="high" />
-        <div class="hero-scrim"></div>
-      </div>
+  <main>
+    <!-- Hero Banner (Crunchyroll Welcome Stage) -->
+    <section class="hero" aria-labelledby="hero-heading">
+      <div class="hero-glow" aria-hidden="true"></div>
 
-      <div class="container hero-content">
-        <h1>Movies, series, and anime on every screen.</h1>
-        <p class="hero-sub">Watch on your Android phone, tablet, or TV. Start watching in seconds with no account required.</p>
-        <div class="hero-ctas">
-          <a href="https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.0/app-mobile-universal-release.apk" class="btn btn-red btn-lg">
-            Download for Phone
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
-          </a>
-          <a href="https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.0/app-tv-universal-release.apk" class="btn btn-ghost btn-lg">
-            Download for Android TV
-          </a>
-        </div>
-        <p class="hero-note">Free for Android 5.0 and newer. <a href="#download">More download options</a></p>
-      </div>
-    </section>
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <p class="hero-tag">Android Mobile and Android TV App (v1.0.0)</p>
+          <h1 id="hero-heading">Movies and shows on your phone and TV.</h1>
+          <p class="hero-sub">Open the app and press play. Pick subtitles, switch dub tracks, choose 1080p or lower video quality, and save your watchlist right on your device.</p>
 
-    <div class="section-rule" aria-hidden="true"></div>
-
-    <!-- Split 1: Watch on phone & TV -->
-    <section class="split-section">
-      <div class="container split-grid">
-        <div class="split-copy">
-          <h2>Enjoy crisp playback on any screen.</h2>
-          <p>Switch video quality from 720p up to 4K, skip intros in one tap, and turn on subtitles in multiple languages. Slide across the screen to seek or adjust brightness and volume on your phone, or control every menu with your TV remote.</p>
-        </div>
-        <div class="split-media">
-          <div class="tv-frame">
-            <img src="assets/screen-player.webp" alt="Zenflix playing a show in 1080p with subtitles and seek bar" width="960" height="432" loading="lazy" />
+          <div class="hero-cta-row">
+            <a class="btn btn-primary btn-lg" href="https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.0/app-mobile-universal-release.apk">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                <rect x="7" y="2" width="10" height="20" rx="2"/>
+                <line x1="12" y1="18" x2="12.01" y2="18"/>
+              </svg>
+              Download for Mobile
+            </a>
+            <a class="btn btn-amber btn-lg" href="https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.0/app-tv-universal-release.apk">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                <rect x="2" y="4" width="20" height="14" rx="2"/>
+                <line x1="8" y1="21" x2="16" y2="21"/>
+                <line x1="12" y1="18" x2="12" y2="21"/>
+              </svg>
+              Download for Android TV
+            </a>
           </div>
-          <div class="inset-shot">
-            <img src="assets/screen-quality.webp" alt="Video quality selector showing 1600p, 1080p, and 720p" width="960" height="432" loading="lazy" />
-          </div>
-        </div>
-      </div>
-    </section>
 
-    <div class="section-rule" aria-hidden="true"></div>
-
-    <!-- Split 2: Browse & filtered search -->
-    <section class="split-section">
-      <div class="container split-grid split-reverse">
-        <div class="split-copy">
-          <h2>Find something good in seconds.</h2>
-          <p>Browse over 28,000 films, shows, anime, and K-dramas. Filter search results by type, genre, release year, rating, or 4K availability, or let Tonight+ pick five titles matched to your mood.</p>
+          <p class="hero-footnote">
+            Signed APK builds with local watch history and zero accounts. <a href="#download">See all ABI builds</a>.
+          </p>
         </div>
-        <div class="split-phones">
-          <div class="phone-frame">
-            <img src="assets/screen-home.webp" alt="Zenflix home screen featuring featured show and anime rail" width="480" height="1067" loading="lazy" />
-          </div>
-          <div class="phone-frame phone-offset">
-            <img src="assets/screen-search.webp" alt="Zenflix search screen with genre and format filters" width="480" height="1067" loading="lazy" />
-          </div>
+
+        <div class="hero-stage" aria-label="Zenflix TV and mobile device previews">
+          <figure class="stage-tv">
+            <div class="stage-tv-bezel">
+              <img src="assets/screen-player.webp" alt="Zenflix playing a show in 1080p on Android TV" width="960" height="432" decoding="async" fetchpriority="high">
+            </div>
+            <div class="stage-tv-stand" aria-hidden="true"></div>
+          </figure>
+          <figure class="stage-phone">
+            <img src="assets/screen-home.webp" alt="Zenflix Android mobile home screen" width="480" height="1067" decoding="async" fetchpriority="high">
+          </figure>
         </div>
       </div>
     </section>
 
-    <div class="section-rule" aria-hidden="true"></div>
+    <!-- Benefit Highlights Band -->
+    <section class="benefits-band" aria-label="Core Features">
+      <div class="container">
+        <div class="benefits-grid">
+          <article class="benefit-item">
+            <div class="benefit-icon">
+              <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <polygon points="5 3 19 12 5 21 5 3"/>
+              </svg>
+            </div>
+            <h2>Instant Playback</h2>
+            <p>Jump straight into featured movies and trending shows without creating an account or signing in.</p>
+          </article>
 
-    <!-- Split 3: Offline & Profiles -->
-    <section class="split-section">
-      <div class="container split-grid">
-        <div class="split-copy">
-          <h2>Save episodes offline and keep your library yours.</h2>
-          <p>Download movies and episodes to watch without a connection. Create up to five local profiles at home, set age limits for kids, and back up your watchlist directly on your device.</p>
+          <article class="benefit-item">
+            <div class="benefit-icon">
+              <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M4 7h16M4 12h10M4 17h13"/>
+              </svg>
+            </div>
+            <h2>Subtitles and Audio</h2>
+            <p>Switch subtitle languages, audio dubs, and video sources right from the playback controls.</p>
+          </article>
+
+          <article class="benefit-item">
+            <div class="benefit-icon">
+              <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <rect x="2" y="4" width="20" height="14" rx="2"/>
+                <path d="M8 21h8"/>
+              </svg>
+            </div>
+            <h2>Phone and TV Remote Ready</h2>
+            <p>Clean touch gestures on phones plus full D-pad focus navigation across 24 to 65 inch TV screens.</p>
+          </article>
+
+          <article class="benefit-item">
+            <div class="benefit-icon">
+              <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M12 2v10m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2"/>
+              </svg>
+            </div>
+            <h2>Light Fast Downloads</h2>
+            <p>Universal APK files stay under 7 MB, with dedicated arm64, armeabi-v7a, and x86_64 splits near 4.5 MB.</p>
+          </article>
         </div>
-        <div class="split-phones">
-          <div class="phone-frame">
-            <img src="assets/screen-detail.webp" alt="Title detail screen with Play, save, and episode list" width="480" height="1067" loading="lazy" />
+      </div>
+    </section>
+
+    <!-- Crunchyroll-Style App Screen Rail -->
+    <section class="rail-section" id="showcase" aria-labelledby="rail-heading">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <h2 id="rail-heading">Inside Zenflix</h2>
+            <p class="section-desc">Real captures from the Android app across home, catalog filters, details, and tonight picks.</p>
           </div>
-          <div class="phone-frame phone-offset">
-            <img src="assets/screen-tonight.webp" alt="Tonight mood picker showing recommended series" width="480" height="1067" loading="lazy" />
+          <div class="rail-controls" aria-label="Scroll screens">
+            <button type="button" class="rail-btn" data-rail-dir="-1" aria-label="Scroll left">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                <polyline points="15 18 9 12 15 6"/>
+              </svg>
+            </button>
+            <button type="button" class="rail-btn" data-rail-dir="1" aria-label="Scroll right">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                <polyline points="9 18 15 12 9 6"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="screen-rail" id="screen-rail">
+          <article class="screen-card">
+            <div class="screen-frame">
+              <img src="assets/screen-home.webp" alt="Zenflix Home screen showing spotlight banner and continue watching rows" width="480" height="1067" loading="lazy">
+            </div>
+            <div class="screen-meta">
+              <h3>Home Spotlight</h3>
+              <p>Resume half-watched movies and jump straight into popular picks.</p>
+            </div>
+          </article>
+
+          <article class="screen-card">
+            <div class="screen-frame">
+              <img src="assets/screen-browse.webp" alt="Zenflix Browse catalog organized by genre" width="480" height="1067" loading="lazy">
+            </div>
+            <div class="screen-meta">
+              <h3>Catalog Browse</h3>
+              <p>Scroll organized movie and series rails without clutter.</p>
+            </div>
+          </article>
+
+          <article class="screen-card">
+            <div class="screen-frame">
+              <img src="assets/screen-search.webp" alt="Zenflix Search screen with genre, type, and sort filter chips" width="480" height="1067" loading="lazy">
+            </div>
+            <div class="screen-meta">
+              <h3>Search Filters</h3>
+              <p>Narrow down results by type, genre, release year, and sort order.</p>
+            </div>
+          </article>
+
+          <article class="screen-card">
+            <div class="screen-frame">
+              <img src="assets/screen-detail.webp" alt="Zenflix Movie and Series detail view with episode picker" width="480" height="1067" loading="lazy">
+            </div>
+            <div class="screen-meta">
+              <h3>Episodes and Watchlist</h3>
+              <p>Save favorites locally, browse seasons, and start watching in one tap.</p>
+            </div>
+          </article>
+
+          <article class="screen-card">
+            <div class="screen-frame">
+              <img src="assets/screen-tonight.webp" alt="Zenflix Tonight Picks curated recommendations" width="480" height="1067" loading="lazy">
+            </div>
+            <div class="screen-meta">
+              <h3>Tonight Picks</h3>
+              <p>Find something quick to watch when you do not want to scroll for minutes.</p>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Player & Quality Spotlight Section -->
+    <section class="player-spotlight" id="player" aria-labelledby="player-heading">
+      <div class="container">
+        <div class="spotlight-box">
+          <div class="spotlight-header">
+            <div>
+              <h2 id="player-heading">Smooth Player Controls Built for Comfort</h2>
+              <p>Double-tap sides to skip forward or back, slide along the timeline, adjust brightness or volume by gesture, and lock in 1080p or 720p quality manually.</p>
+            </div>
+
+            <div class="spotlight-tabs" role="tablist" aria-label="Player screenshots">
+              <button type="button" class="tab-btn is-active" role="tab" aria-selected="true" data-player-tab="controls">
+                Player Gestures
+              </button>
+              <button type="button" class="tab-btn" role="tab" aria-selected="false" data-player-tab="quality">
+                Quality Selector
+              </button>
+            </div>
+          </div>
+
+          <div class="spotlight-stage">
+            <img id="player-preview-img" src="assets/screen-player.webp" alt="Zenflix landscape video player with subtitle, quality, and gesture seek controls" width="960" height="432" loading="lazy">
+          </div>
+
+          <div class="spotlight-specs">
+            <div class="spec-pill">Double-tap left or right to seek 10 seconds</div>
+            <div class="spec-pill">Manual 1080p, 720p, and lower resolution selector</div>
+            <div class="spec-pill">Swipe gestures for seek progress, brightness, and volume</div>
+            <div class="spec-pill">Full D-pad seek bar control on Android TV</div>
           </div>
         </div>
       </div>
     </section>
 
-    <div class="section-rule" aria-hidden="true"></div>
+    <!-- Mobile & Android TV Download CTA Section -->
+    <section class="download-section" id="download" aria-labelledby="download-heading">
+      <div class="container">
+        <div class="download-header">
+          <h2 id="download-heading">Download Zenflix v1.0.0</h2>
+          <p>Choose your platform below. Universal builds work on almost every Android phone, tablet, or TV box. Smaller ABI-specific builds are also listed if you want the lightest download size.</p>
+        </div>
 
-    <!-- FAQ -->
-    <section class="faq-section">
+        <div class="download-grid">
+          <!-- Mobile App Card -->
+          <article class="download-card card-mobile">
+            <div class="card-top">
+              <span class="platform-badge badge-red">Phones &amp; Tablets</span>
+              <span class="version-tag">v1.0.0 Signed APK</span>
+            </div>
+            <h3>Zenflix Mobile</h3>
+            <p class="card-desc">Built for Android smartphones and tablets with swipe player gestures, search filters, subtitle styling, and local watchlists.</p>
+
+            <a class="btn btn-primary btn-block" href="https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.0/app-mobile-universal-release.apk">
+              Mobile Universal APK (6.62 MB)
+            </a>
+
+            <div class="abi-block">
+              <p class="abi-label">Other Mobile APK Sources by CPU Architecture</p>
+              <div class="abi-links">
+                <a class="abi-chip" href="https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.0/app-mobile-arm64-v8a-release.apk">
+                  <strong>arm64-v8a</strong>
+                  <span>4.52 MB</span>
+                </a>
+                <a class="abi-chip" href="https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.0/app-mobile-armeabi-v7a-release.apk">
+                  <strong>armeabi-v7a</strong>
+                  <span>4.51 MB</span>
+                </a>
+                <a class="abi-chip" href="https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.0/app-mobile-x86_64-release.apk">
+                  <strong>x86_64</strong>
+                  <span>4.53 MB</span>
+                </a>
+              </div>
+            </div>
+          </article>
+
+          <!-- Android TV Card -->
+          <article class="download-card card-tv">
+            <div class="card-top">
+              <span class="platform-badge badge-amber">Android TV &amp; Google TV</span>
+              <span class="version-tag">v1.0.0 Signed APK</span>
+            </div>
+            <h3>Zenflix TV</h3>
+            <p class="card-desc">Dedicated living room interface tested across 24 inch to 65 inch TVs with clear D-pad remote focus rings, subtitles, and quality controls.</p>
+
+            <a class="btn btn-amber btn-block" href="https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.0/app-tv-universal-release.apk">
+              Android TV Universal APK (6.44 MB)
+            </a>
+
+            <div class="abi-block">
+              <p class="abi-label">Other Android TV APK Sources by CPU Architecture</p>
+              <div class="abi-links">
+                <a class="abi-chip" href="https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.0/app-tv-arm64-v8a-release.apk">
+                  <strong>arm64-v8a</strong>
+                  <span>4.34 MB</span>
+                </a>
+                <a class="abi-chip" href="https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.0/app-tv-armeabi-v7a-release.apk">
+                  <strong>armeabi-v7a</strong>
+                  <span>4.33 MB</span>
+                </a>
+                <a class="abi-chip" href="https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.0/app-tv-x86_64-release.apk">
+                  <strong>x86_64</strong>
+                  <span>4.35 MB</span>
+                </a>
+              </div>
+            </div>
+          </article>
+        </div>
+
+        <div class="release-strip">
+          <div class="release-strip-text">
+            <strong>All release files and source code on GitHub</strong>
+            <span>Check release checksums, download source archives, or review every commit in the public repository.</span>
+          </div>
+          <div class="release-strip-actions">
+            <a class="btn btn-outline" href="https://github.com/shakilahmed0369/zenflix/releases/tag/v1.0.0" target="_blank" rel="noopener noreferrer">View v1.0.0 Release</a>
+            <a class="btn btn-outline" href="https://github.com/shakilahmed0369/zenflix" target="_blank" rel="noopener noreferrer">GitHub Repository</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- FAQ Accordion (Crunchyroll Capsule Style) -->
+    <section class="faq-section" id="faq" aria-labelledby="faq-heading">
       <div class="container faq-wrap">
-        <h2>Frequently Asked Questions</h2>
+        <h2 id="faq-heading">Frequently Asked Questions</h2>
+
         <div class="faq-list">
-          <details class="faq-item">
-            <summary>What can I watch on Zenflix?</summary>
-            <div class="faq-body">
-              <p>You can browse and stream over 28,000 movies, TV series, anime, K-dramas, and cartoons with subtitle and audio track options.</p>
-            </div>
-          </details>
-
-          <details class="faq-item">
-            <summary>Do I need to sign up or create an account?</summary>
-            <div class="faq-body">
-              <p>No. Zenflix works right after you open it. Your watchlist, watch history, profiles, and downloads stay stored on your device.</p>
-            </div>
-          </details>
-
-          <details class="faq-item">
-            <summary>Does it work on both phones and Android TV?</summary>
-            <div class="faq-body">
-              <p>Yes. There is a touch app for Android phones and tablets, plus a separate TV app built for 24-inch to 64-inch Android TVs and streaming boxes using your remote.</p>
-            </div>
-          </details>
-
-          <details class="faq-item">
-            <summary>How do I install Zenflix on my phone or TV?</summary>
-            <div class="faq-body">
-              <p>Download the Universal APK for your device below and open the file to install. On Android TV, transfer the TV APK using a file manager app or install from a computer with <code>adb install app-tv-universal-release.apk</code>.</p>
-            </div>
-          </details>
-
-          <details class="faq-item">
-            <summary>Where can I download specific device builds or source code?</summary>
-            <div class="faq-body">
-              <p>All device-specific APKs and the full release source archive are available on the <a href="https://github.com/shakilahmed0369/zenflix/releases/tag/v1.0.0" target="_blank" rel="noopener">Zenflix v1.0.0 GitHub release page</a>.</p>
-            </div>
-          </details>
-        </div>
-      </div>
-    </section>
-
-    <div class="section-rule" aria-hidden="true"></div>
-
-    <!-- Bottom Download CTA -->
-    <section id="download" class="closing-cta">
-      <div class="container closing-inner">
-        <h2>Ready to watch?</h2>
-        <p class="closing-sub">Choose your device to download Zenflix v1.0.0.</p>
-        <div class="hero-ctas">
-          <a href="https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.0/app-mobile-universal-release.apk" class="btn btn-red btn-lg">
-            Phone &amp; Tablet APK (6.6 MB)
-          </a>
-          <a href="https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.0/app-tv-universal-release.apk" class="btn btn-ghost btn-lg">
-            Android TV APK (6.4 MB)
-          </a>
-        </div>
-
-        <details class="builds-disclosure">
-          <summary>Smaller device-specific downloads (~4.5 MB)</summary>
-          <div class="builds-grid">
-            <div class="builds-col">
-              <strong>Mobile Builds</strong>
-              <a href="https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.0/app-mobile-arm64-v8a-release.apk">Modern Android (arm64-v8a) &mdash; 4.52 MB</a>
-              <a href="https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.0/app-mobile-armeabi-v7a-release.apk">Older 32-bit Android (armeabi-v7a) &mdash; 4.51 MB</a>
-              <a href="https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.0/app-mobile-x86_64-release.apk">x86_64 Tablets &amp; Emulators &mdash; 4.53 MB</a>
-            </div>
-            <div class="builds-col">
-              <strong>Android TV Builds</strong>
-              <a href="https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.0/app-tv-arm64-v8a-release.apk">64-bit Android TV (arm64-v8a) &mdash; 4.34 MB</a>
-              <a href="https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.0/app-tv-armeabi-v7a-release.apk">32-bit TV Sticks (armeabi-v7a) &mdash; 4.33 MB</a>
-              <a href="https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.0/app-tv-x86_64-release.apk">x86_64 TV Emulators &mdash; 4.35 MB</a>
+          <div class="faq-item">
+            <button type="button" class="faq-trigger" aria-expanded="false">
+              <span>Which APK file should I download?</span>
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true">
+                <polyline points="6 9 12 15 18 9"/>
+              </svg>
+            </button>
+            <div class="faq-panel" hidden>
+              <p>Grab the Universal APK if you are unsure. It fits almost every Android phone, tablet, or TV box. Pick arm64-v8a if you have a modern 64-bit device and want the smallest 4.5 MB file.</p>
             </div>
           </div>
-        </details>
+
+          <div class="faq-item">
+            <button type="button" class="faq-trigger" aria-expanded="false">
+              <span>Do I need to create an account or sign in?</span>
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true">
+                <polyline points="6 9 12 15 18 9"/>
+              </svg>
+            </button>
+            <div class="faq-panel" hidden>
+              <p>No account is required. Your watchlist, continue-watching progress, and playback preferences stay saved locally on your phone or TV.</p>
+            </div>
+          </div>
+
+          <div class="faq-item">
+            <button type="button" class="faq-trigger" aria-expanded="false">
+              <span>How do I install Zenflix on Android TV?</span>
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true">
+                <polyline points="6 9 12 15 18 9"/>
+              </svg>
+            </button>
+            <div class="faq-panel" hidden>
+              <p>Download the TV Universal APK onto a USB drive or send it over your local network using a file manager app, then allow installation from unknown apps for that installer in Android TV settings.</p>
+            </div>
+          </div>
+
+          <div class="faq-item">
+            <button type="button" class="faq-trigger" aria-expanded="false">
+              <span>Can I switch subtitles, dubs, and video resolution?</span>
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true">
+                <polyline points="6 9 12 15 18 9"/>
+              </svg>
+            </button>
+            <div class="faq-panel" hidden>
+              <p>Yes. Inside the video player you can toggle subtitles, swap between available audio or dub tracks, switch sources, and select 1080p, 720p, or lower stream resolutions manually.</p>
+            </div>
+          </div>
+
+          <div class="faq-item">
+            <button type="button" class="faq-trigger" aria-expanded="false">
+              <span>Is the source code available?</span>
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true">
+                <polyline points="6 9 12 15 18 9"/>
+              </svg>
+            </button>
+            <div class="faq-panel" hidden>
+              <p>Yes. Everything is hosted in the public GitHub repository alongside signed release APKs tagged under v1.0.0.</p>
+            </div>
+          </div>
+        </div>
       </div>
     </section>
   </main>
 
-  <footer class="footer">
-    <div class="container footer-inner">
-      <span>Zenflix &middot; Release v1.0.0</span>
-      <nav class="footer-links" aria-label="Footer Links">
-        <a href="https://github.com/shakilahmed0369/zenflix" target="_blank" rel="noopener">GitHub</a>
-        <a href="https://github.com/shakilahmed0369/zenflix/releases/tag/v1.0.0" target="_blank" rel="noopener">All Releases &amp; Source</a>
-        <a href="#top">Back to top</a>
-      </nav>
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div class="footer-brand">
+          <a href="#top" class="brand">
+            <span class="brand-mark" aria-hidden="true">
+              <svg viewBox="0 0 32 32" width="24" height="24" fill="none">
+                <rect width="32" height="32" rx="8" fill="#E50914"/>
+                <path d="M9 10H23L11.5 22H23" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+                <circle cx="23.5" cy="9.5" r="2.2" fill="#FEB78D"/>
+              </svg>
+            </span>
+            <span class="brand-wordmark">ZENFLIX</span>
+          </a>
+          <p>Lightweight native Android streaming for phones, tablets, and big-screen TVs.</p>
+        </div>
+
+        <div class="footer-col">
+          <h3>Explore</h3>
+          <a href="#showcase">Inside the App</a>
+          <a href="#player">Player &amp; Quality</a>
+          <a href="#download">APK Downloads</a>
+          <a href="#faq">FAQ</a>
+        </div>
+
+        <div class="footer-col">
+          <h3>Direct APKs (v1.0.0)</h3>
+          <a href="https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.0/app-mobile-universal-release.apk">Mobile Universal APK</a>
+          <a href="https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.0/app-tv-universal-release.apk">Android TV Universal APK</a>
+          <a href="https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.0/app-mobile-arm64-v8a-release.apk">Mobile arm64-v8a</a>
+          <a href="https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.0/app-tv-arm64-v8a-release.apk">TV arm64-v8a</a>
+        </div>
+
+        <div class="footer-col">
+          <h3>GitHub Project</h3>
+          <a href="https://github.com/shakilahmed0369/zenflix" target="_blank" rel="noopener noreferrer">Source Code</a>
+          <a href="https://github.com/shakilahmed0369/zenflix/releases/tag/v1.0.0" target="_blank" rel="noopener noreferrer">Release v1.0.0</a>
+          <a href="https://github.com/shakilahmed0369/zenflix/issues" target="_blank" rel="noopener noreferrer">Report an Issue</a>
+        </div>
+      </div>
+
+      <div class="footer-bottom">
+        <span>Zenflix Android Mobile &amp; TV</span>
+        <span>Built with Kotlin &amp; Jetpack Compose</span>
+      </div>
     </div>
   </footer>
 
-  <script src="app.js" defer></script>
+  <script src="app.js"></script>
 </body>
 </html>
