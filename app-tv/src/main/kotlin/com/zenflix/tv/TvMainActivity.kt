@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -47,6 +47,7 @@ import com.zenflix.tv.ui.TvHomeScreen
 import com.zenflix.tv.ui.TvPlayerScreen
 import com.zenflix.tv.ui.TvSearchScreen
 import com.zenflix.tv.ui.TvTonightAndLibraryScreen
+import com.zenflix.tv.ui.rememberTvMetrics
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
@@ -67,6 +68,7 @@ class TvMainActivity : ComponentActivity() {
                 val navController = rememberNavController()
                 val backStack by navController.currentBackStackEntryAsState()
                 val route = backStack?.destination?.route
+                val metrics = rememberTvMetrics(LocalConfiguration.current)
 
                 val topRoutes = listOf(
                     "tv_home" to "Home",
@@ -85,14 +87,14 @@ class TvMainActivity : ComponentActivity() {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 48.dp, vertical = 14.dp),
+                                .padding(horizontal = metrics.horizontalPadding, vertical = 12.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
                                 text = "ZENFLIX",
                                 color = ZenflixColors.Primary,
-                                fontSize = 22.sp,
+                                fontSize = if (metrics.isCompact) 18.sp else 22.sp,
                                 fontWeight = FontWeight.Black,
                                 letterSpacing = 2.sp
                             )
@@ -111,8 +113,10 @@ class TvMainActivity : ComponentActivity() {
                                     ) {
                                         Text(
                                             text = label,
-                                            color = if (selectedIdx == idx) Color.Black else Color.White,
-                                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                                            modifier = Modifier.padding(
+                                                horizontal = if (metrics.isCompact) 12.dp else 16.dp,
+                                                vertical = 8.dp
+                                            )
                                         )
                                     }
                                 }

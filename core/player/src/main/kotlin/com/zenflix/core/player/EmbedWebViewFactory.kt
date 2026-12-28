@@ -40,7 +40,8 @@ object EmbedWebViewFactory {
         "realsrv.com", "tsyndicate.com", "chaturbate.com", "pushance.com"
     )
 
-    private val emptyResponse = WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
+    private fun emptyWebResponse(): WebResourceResponse =
+        WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
 
     private fun isAllowedPlayerHost(host: String): Boolean =
         allowedPlayerDomains.any { host == it || host.endsWith(".$it") }
@@ -147,14 +148,14 @@ object EmbedWebViewFactory {
                 }
 
                 override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
-                    val uri = request?.url ?: return emptyResponse
+                    val uri = request?.url ?: return emptyWebResponse()
                     val scheme = uri.scheme?.lowercase().orEmpty()
                     if (scheme != "https" && scheme != "http" && scheme != "blob" && scheme != "data") {
-                        return emptyResponse
+                        return emptyWebResponse()
                     }
                     val host = uri.host?.lowercase().orEmpty()
                     if (knownAdOrScamHosts.any { host == it || host.endsWith(".$it") }) {
-                        return emptyResponse
+                        return emptyWebResponse()
                     }
 
                     val urlStr = uri.toString()
@@ -168,7 +169,7 @@ object EmbedWebViewFactory {
                     val path = uri.path.orEmpty()
                     val allowed = isAllowedPlayerHost(host) || isMediaOrSubtitleAsset(urlStr) || isMediaOrSubtitleAsset(path)
                     if (!allowed) {
-                        return emptyResponse
+                        return emptyWebResponse()
                     }
                     return super.shouldInterceptRequest(view, request)
                 }
@@ -181,6 +182,7 @@ object EmbedWebViewFactory {
                         (function() {
                             try {
                                 window.open = function() { return null; };
+                                if (window.__zfCleanTimer) { clearInterval(window.__zfCleanTimer); }
                                 var clean = function() {
                                     var els = document.querySelectorAll('[role="dialog"], .modal, [class*="popup"], [class*="overlay"], [id*="ad"]');
                                     for (var i = 0; i < els.length; i++) {
@@ -191,7 +193,7 @@ object EmbedWebViewFactory {
                                     }
                                 };
                                 clean();
-                                setInterval(clean, 600);
+                                window.__zfCleanTimer = setInterval(clean, 600);
                             } catch(e) {}
                         })();
                         """.trimIndent(),

@@ -60,25 +60,28 @@ class CatalogRepository @Inject constructor(
     suspend fun browse(filter: BrowseFilter, offset: Int = 0, size: Int = 40): BrowseResponse =
         api.browse(filter, offset, size)
 
-    suspend fun warmLocalSearchIndex() = withContext(Dispatchers.IO) {
-        indexMutex.withLock {
-            if (memoryIndex != null) return@withLock
-            val cached = cacheDao.get("search_index")
-            if (cached != null && System.currentTimeMillis() - cached.updatedAt < 24 * 3600_000L) {
-                memoryIndex = runCatching { json.decodeFromString<IndexPayload>(cached.payloadJson) }.getOrNull()
-            }
-            val cachedNames = cacheDao.get("search_names")
-            if (cachedNames != null && System.currentTimeMillis() - cachedNames.updatedAt < 24 * 3600_000L) {
-                memoryNames = runCatching { json.decodeFromString<NamesPayload>(cachedNames.payloadJson) }.getOrNull()
-            }
-            if (memoryIndex == null) {
-                runCatching {
-                    val (idx, names) = api.getIndexAndNames()
-                    memoryIndex = idx
-                    memoryNames = names
-                    cacheDao.put(CachedBlobEntity("search_index", json.encodeToString(idx), System.currentTimeMillis()))
-                    if (names != null) {
-                        cacheDao.put(CachedBlobEntity("search_names", json.encodeToString(names), System.currentTimeMillis()))
+    suspend fun warmLocalSearchIndex() {
+        if (memoryIndex != null) return
+        withContext(Dispatchers.IO) {
+            indexMutex.withLock {
+                if (memoryIndex != null) return@withLock
+                val cached = cacheDao.get("search_index")
+                if (cached != null && System.currentTimeMillis() - cached.updatedAt < 24 * 3600_000L) {
+                    memoryIndex = runCatching { json.decodeFromString<IndexPayload>(cached.payloadJson) }.getOrNull()
+                }
+                val cachedNames = cacheDao.get("search_names")
+                if (cachedNames != null && System.currentTimeMillis() - cachedNames.updatedAt < 24 * 3600_000L) {
+                    memoryNames = runCatching { json.decodeFromString<NamesPayload>(cachedNames.payloadJson) }.getOrNull()
+                }
+                if (memoryIndex == null) {
+                    runCatching {
+                        val (idx, names) = api.getIndexAndNames()
+                        memoryIndex = idx
+                        memoryNames = names
+                        cacheDao.put(CachedBlobEntity("search_index", json.encodeToString(idx), System.currentTimeMillis()))
+                        if (names != null) {
+                            cacheDao.put(CachedBlobEntity("search_names", json.encodeToString(names), System.currentTimeMillis()))
+                        }
                     }
                 }
             }
@@ -86,24 +89,27 @@ class CatalogRepository @Inject constructor(
     }
 
     suspend fun searchInstantLocal(query: String, profile: UserProfile): List<TitleCard> {
-        val q = query.trim().lowercase()
+        val q = query.trim()
         if (q.length < 2) return emptyList()
         warmLocalSearchIndex()
         val idx = memoryIndex ?: return emptyList()
         val names = memoryNames?.p.orEmpty()
-        val matches = idx.rows.mapIndexedNotNull { i, card ->
-            val titleMatch = card.title.contains(q, ignoreCase = true)
-            val personMatch = if (!titleMatch && i < names.size) {
-                names[i].split('|').firstOrNull { it.contains(q, ignoreCase = true) }
-            } else null
-
-            when {
-                titleMatch -> card
-                personMatch != null -> card.copy(why = listOf("p", personMatch))
-                else -> null
+        return withContext(Dispatchers.Default) {
+            val matches = ArrayList<TitleCard>(64)
+            val rows = idx.rows
+            for (i in rows.indices) {
+                val card = rows[i]
+                if (card.title.contains(q, ignoreCase = true)) {
+                    matches.add(card)
+                } else if (i < names.size && names[i].contains(q, ignoreCase = true)) {
+                    val personMatch = names[i].split('|').firstOrNull { it.contains(q, ignoreCase = true) }
+                    if (personMatch != null) {
+                        matches.add(card.copy(why = listOf("p", personMatch)))
+                    }
+                }
             }
+            filterForProfile(matches, profile).take(60)
         }
-        return filterForProfile(matches, profile).take(60)
     }
 
     suspend fun getIndexGenres(): List<String> {

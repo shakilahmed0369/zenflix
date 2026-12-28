@@ -13,6 +13,7 @@ import com.zenflix.core.model.EpisodeItem
 import com.zenflix.core.model.NextUpResponse
 import com.zenflix.core.model.PlaybackBookmark
 import com.zenflix.core.model.ShowPlaybackPref
+import com.zenflix.core.model.SkipSegment
 import com.zenflix.core.model.SubtitleTrackDto
 import com.zenflix.core.model.TitleCard
 import com.zenflix.core.model.TitleDataJson
@@ -24,6 +25,8 @@ import com.zenflix.core.player.SourceKind
 import com.zenflix.core.player.VideoQualityOption
 import com.zenflix.core.player.ZenflixPlayerController
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -31,6 +34,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 data class PlayerScreenUiState(
@@ -80,6 +84,10 @@ class PlayerViewModel @Inject constructor(
     private val bookmarksState = MutableStateFlow<List<PlaybackBookmark>>(emptyList())
     private val nextUpState = MutableStateFlow<NextUpResponse?>(null)
     private val errorState = MutableStateFlow<String?>(null)
+
+    private var loadEpisodeJob: Job? = null
+    private var bookmarksJob: Job? = null
+    private var currentSkips: List<SkipSegment> = emptyList()
 
     val uiState: StateFlow<PlayerScreenUiState> = combine(
         resolvingState,
@@ -150,7 +158,8 @@ class PlayerViewModel @Inject constructor(
     }
 
     fun loadEpisode(season: Int?, episode: Int?) {
-        viewModelScope.launch {
+        loadEpisodeJob?.cancel()
+        loadEpisodeJob = viewModelScope.launch {
             resolvingState.value = true
             errorState.value = null
             seasonState.value = season
@@ -171,7 +180,8 @@ class PlayerViewModel @Inject constructor(
             delayState.value = showPref?.subtitleDelayMs ?: 0L
             playerController.setSubtitleDelay(delayState.value)
 
-            launch {
+            bookmarksJob?.cancel()
+            bookmarksJob = viewModelScope.launch {
                 userDataRepo.observeBookmarks(profile.id, initialTitleId, epKey).collect {
                     bookmarksState.value = it
                 }
@@ -186,6 +196,7 @@ class PlayerViewModel @Inject constructor(
                     preferredSubLang = showPref?.preferredSubLang ?: settings.defaultSubLang
                 )
             }.onSuccess { bundle ->
+                currentSkips = bundle.skips
                 sourcesState.value = bundle.sources
                 subtitlesState.value = bundle.subtitles
 
@@ -240,6 +251,7 @@ class PlayerViewModel @Inject constructor(
                 playerController.playSource(
                     source = source,
                     resumePositionMs = resumePos,
+                    skips = currentSkips,
                     autoSkipIntro = settings.autoSkipIntro,
                     autoSkipCredits = settings.autoSkipCredits
                 )
@@ -352,8 +364,10 @@ class PlayerViewModel @Inject constructor(
         val e = episodeState.value
         val epKey = if (s != null && e != null) "s${s}e${e}" else "m"
         viewModelScope.launch {
-            val profile = profileRepo.getActiveProfileSnapshot()
-            userDataRepo.savePlaybackProgress(profile.id, card, epKey, posMs, durMs, recordHistory)
+            withContext(NonCancellable) {
+                val profile = profileRepo.getActiveProfileSnapshot()
+                userDataRepo.savePlaybackProgress(profile.id, card, epKey, posMs, durMs, recordHistory)
+            }
         }
     }
 

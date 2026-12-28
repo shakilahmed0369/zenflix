@@ -99,7 +99,7 @@ class PlaybackSourceResolver @Inject constructor(
                 sources.add(
                     ResolvedPlayableSource(
                         id = "hls_$idx",
-                        label = if (idx == 0) "Beamcube Primary ($qLabel)" else "Beamcube Stream ${idx + 1}",
+                        label = if (idx == 0) "Beamcube Primary ($qLabel)" else "Beamcube Alt ${idx + 1} ($qLabel)",
                         kind = SourceKind.NATIVE_HLS,
                         url = src.file,
                         mirrorHosts = src.also,

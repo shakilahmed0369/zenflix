@@ -23,6 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,8 +55,17 @@ fun PosterCard(
     widthDp: Int = 128
 ) {
     val isLite = LocalLiteMode.current
-    val posterUrl = ImageUrlResolver.resolvePoster(card.poster, targetWidthPx = 360)
-    val placeholderColor = parseHexColorOrDefault(card.poster?.h, ZenflixColors.SurfaceCard)
+    val context = LocalContext.current
+    val posterUrl = remember(card.poster) { ImageUrlResolver.resolvePoster(card.poster, targetWidthPx = 360) }
+    val posterRequest = remember(posterUrl, context) {
+        ImageRequest.Builder(context)
+            .data(posterUrl)
+            .size(360, 540)
+            .build()
+    }
+    val placeholderColor = remember(card.poster?.h) {
+        parseHexColorOrDefault(card.poster?.h, ZenflixColors.SurfaceCard)
+    }
 
     Column(
         modifier = modifier
@@ -70,9 +80,7 @@ fun PosterCard(
                 .background(placeholderColor)
         ) {
             AsyncImage(
-                model = ImageRequest.Builder(LocalContext.current)
-                    .data(posterUrl)
-                    .build(),
+                model = posterRequest,
                 contentDescription = card.title,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
@@ -148,14 +156,16 @@ fun PosterCard(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 6.dp)
         )
-        val metaText = buildString {
-            if (card.year > 0) append(card.year)
-            if (card.isSeries && card.seasonCount > 0) {
-                if (isNotEmpty()) append(" · ")
-                append("${card.seasonCount}S")
-            } else if (!card.isSeries && card.runtimeMinutes > 0) {
-                if (isNotEmpty()) append(" · ")
-                append(formatDurationMinutes(card.runtimeMinutes))
+        val metaText = remember(card.id, card.year, card.isSeries, card.seasonCount, card.runtimeMinutes) {
+            buildString {
+                if (card.year > 0) append(card.year)
+                if (card.isSeries && card.seasonCount > 0) {
+                    if (isNotEmpty()) append(" · ")
+                    append("${card.seasonCount}S")
+                } else if (!card.isSeries && card.runtimeMinutes > 0) {
+                    if (isNotEmpty()) append(" · ")
+                    append(formatDurationMinutes(card.runtimeMinutes))
+                }
             }
         }
         if (metaText.isNotBlank()) {
@@ -176,8 +186,17 @@ fun ContinueWatchingCard(
     modifier: Modifier = Modifier
 ) {
     val card = item.titleSnapshot ?: return
-    val imageUrl = ImageUrlResolver.resolveBackdrop(card.backdrop, 480)
-        ?: ImageUrlResolver.resolvePoster(card.poster, 360)
+    val context = LocalContext.current
+    val imageUrl = remember(card.backdrop, card.poster) {
+        ImageUrlResolver.resolveBackdrop(card.backdrop, 480)
+            ?: ImageUrlResolver.resolvePoster(card.poster, 360)
+    }
+    val imageRequest = remember(imageUrl, context) {
+        ImageRequest.Builder(context)
+            .data(imageUrl)
+            .size(480, 270)
+            .build()
+    }
 
     Column(
         modifier = modifier
@@ -192,7 +211,7 @@ fun ContinueWatchingCard(
                 .background(ZenflixColors.SurfaceCard)
         ) {
             AsyncImage(
-                model = imageUrl,
+                model = imageRequest,
                 contentDescription = card.title,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()

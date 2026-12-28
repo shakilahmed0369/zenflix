@@ -14,30 +14,39 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.BookmarkAdd
+import androidx.compose.material.icons.filled.Brightness6
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.FastRewind
+import androidx.compose.material.icons.filled.HighQuality
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Pause
@@ -54,26 +63,33 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -99,6 +115,13 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+private enum class DragGestureAxis {
+    NONE,
+    HORIZONTAL_SEEK,
+    VERTICAL_BRIGHTNESS,
+    VERTICAL_VOLUME
+}
+
 @OptIn(UnstableApi::class)
 @ExperimentalMaterial3Api
 @Composable
@@ -114,11 +137,37 @@ fun MobilePlayerScreen(
     var controlsVisible by remember { mutableStateOf(true) }
     var isLocked by remember { mutableStateOf(false) }
     var showServersSheet by remember { mutableStateOf(false) }
+    var showQualitySheet by remember { mutableStateOf(false) }
     var showTracksSheet by remember { mutableStateOf(false) }
     var showSettingsSheet by remember { mutableStateOf(false) }
-    var seekFlashText by remember { mutableStateOf<String?>(null) }
-    var sniffedStreamOffer by remember { mutableStateOf<String?>(null) }
+
+    // Double-tap seek accumulator state
+    var seekFlashSide by remember { mutableIntStateOf(0) } // -1 left, +1 right
+    var seekFlashSeconds by remember { mutableIntStateOf(0) }
+    var seekFlashNonce by remember { mutableIntStateOf(0) }
+
+    // Horizontal swipe scrub state
+    var gestureScrubTargetMs by remember { mutableStateOf<Long?>(null) }
+    var gestureScrubDeltaSec by remember { mutableIntStateOf(0) }
+
+    // Slider drag scrub state
+    var isSliderScrubbing by remember { mutableStateOf(false) }
+    var sliderScrubMs by remember { mutableLongStateOf(0L) }
+
+    // Vertical brightness / volume HUD indicator
+    var verticalHudIsBrightness by remember { mutableStateOf(true) }
+    var verticalHudFraction by remember { mutableStateOf<Float?>(null) }
+    var verticalHudNonce by remember { mutableIntStateOf(0) }
+
+    // Hold-to-2x speed state
+    var holdSpeedActive by remember { mutableStateOf(false) }
+    var speedBeforeHold by remember { mutableFloatStateOf(1.0f) }
+
     var lastInteractionMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+
+    val currentPositionMs by rememberUpdatedState(state.runtime.positionMs)
+    val currentDurationMs by rememberUpdatedState(state.runtime.durationMs)
+    val currentSpeed by rememberUpdatedState(state.runtime.playbackSpeed)
 
     val localSubLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri ?: return@rememberLauncherForActivityResult
@@ -150,17 +199,25 @@ fun MobilePlayerScreen(
     }
 
     // Auto-hide controls
-    LaunchedEffect(controlsVisible, lastInteractionMs, state.runtime.isPlaying) {
-        if (controlsVisible && state.runtime.isPlaying) {
+    LaunchedEffect(controlsVisible, lastInteractionMs, state.runtime.isPlaying, isSliderScrubbing) {
+        if (controlsVisible && state.runtime.isPlaying && !isSliderScrubbing) {
             delay(4_000L)
             controlsVisible = false
         }
     }
 
-    LaunchedEffect(seekFlashText) {
-        if (seekFlashText != null) {
-            delay(800L)
-            seekFlashText = null
+    LaunchedEffect(seekFlashNonce) {
+        if (seekFlashSide != 0) {
+            delay(900L)
+            seekFlashSide = 0
+            seekFlashSeconds = 0
+        }
+    }
+
+    LaunchedEffect(verticalHudNonce) {
+        if (verticalHudFraction != null) {
+            delay(900L)
+            verticalHudFraction = null
         }
     }
 
@@ -182,7 +239,6 @@ fun MobilePlayerScreen(
             AndroidView(
                 factory = { ctx ->
                     EmbedWebViewFactory.createEmbedPlayerView(ctx, activeSource.url) { m3u8 ->
-                        sniffedStreamOffer = m3u8
                         vm.promoteSniffedStream(m3u8)
                     }
                 },
@@ -190,6 +246,11 @@ fun MobilePlayerScreen(
                     if (webView.url != activeSource.url) {
                         webView.loadUrl(activeSource.url, mapOf("Referer" to "https://embed.beamcube.top/"))
                     }
+                },
+                onRelease = { webView ->
+                    webView.stopLoading()
+                    webView.loadUrl("about:blank")
+                    webView.destroy()
                 },
                 modifier = Modifier.fillMaxSize()
             )
@@ -249,65 +310,160 @@ fun MobilePlayerScreen(
                 update = { pv ->
                     pv.resizeMode = resizeMode
                 },
+                onRelease = { pv ->
+                    pv.player = null
+                },
                 modifier = Modifier.fillMaxSize()
             )
 
-            // Touch Gestures Layer (Tap, Double-Tap Seek, Brightness/Volume Vertical Swipe)
+            // Touch Gestures Layer:
+            // - Single tap: toggle HUD
+            // - Double tap left/right: accumulating -10s / +10s seek
+            // - Long press: hold-to-2x speed (restores on release)
+            // - Horizontal slide: scrub progress smoothly with preview
+            // - Vertical slide (left/right): brightness / volume
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .pointerInput(isLocked) {
                         detectTapGestures(
+                            onPress = {
+                                try {
+                                    awaitRelease()
+                                } finally {
+                                    if (holdSpeedActive) {
+                                        holdSpeedActive = false
+                                        vm.playerController.setSpeed(speedBeforeHold)
+                                    }
+                                }
+                            },
                             onTap = {
                                 lastInteractionMs = System.currentTimeMillis()
                                 controlsVisible = !controlsVisible
                             },
+                            onLongPress = {
+                                if (isLocked || currentDurationMs <= 0L) return@detectTapGestures
+                                speedBeforeHold = currentSpeed
+                                holdSpeedActive = true
+                                vm.playerController.setSpeed(2.0f)
+                            },
                             onDoubleTap = { offset ->
                                 if (isLocked) return@detectTapGestures
                                 lastInteractionMs = System.currentTimeMillis()
-                                if (offset.x < size.width / 2f) {
-                                    vm.playerController.seekBy(-10_000L)
-                                    seekFlashText = "-10s"
+                                val tappedSide = if (offset.x < size.width / 2f) -1 else 1
+                                val stepSec = tappedSide * 10
+                                vm.playerController.seekBy(stepSec * 1000L)
+                                seekFlashSeconds = if (seekFlashSide == tappedSide) {
+                                    seekFlashSeconds + stepSec
                                 } else {
-                                    vm.playerController.seekBy(10_000L)
-                                    seekFlashText = "+10s"
+                                    stepSec
                                 }
+                                seekFlashSide = tappedSide
+                                seekFlashNonce++
                             }
                         )
                     }
                     .pointerInput(isLocked) {
                         if (isLocked) return@pointerInput
-                        detectDragGestures { change, dragAmount ->
-                            val isLeft = change.position.x < size.width / 2f
-                            if (kotlin.math.abs(dragAmount.y) > kotlin.math.abs(dragAmount.x)) {
-                                if (isLeft && activity != null) {
-                                    val lp = activity.window.attributes
-                                    val cur = if (lp.screenBrightness < 0f) 0.5f else lp.screenBrightness
-                                    lp.screenBrightness = (cur - dragAmount.y / 600f).coerceIn(0.05f, 1f)
-                                    activity.window.attributes = lp
-                                } else if (!isLeft) {
-                                    val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
-                                    val curVol = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
-                                    val delta = if (dragAmount.y < -18f) 1 else if (dragAmount.y > 18f) -1 else 0
-                                    if (delta != 0) {
-                                        audioManager.setStreamVolume(
-                                            AudioManager.STREAM_MUSIC,
-                                            (curVol + delta).coerceIn(0, maxVol),
-                                            0
-                                        )
+                        var axis = DragGestureAxis.NONE
+                        var totalX = 0f
+                        var totalY = 0f
+                        var dragStartPosMs = 0L
+                        var volumePixelAccum = 0f
+
+                        detectDragGestures(
+                            onDragStart = {
+                                axis = DragGestureAxis.NONE
+                                totalX = 0f
+                                totalY = 0f
+                                dragStartPosMs = currentPositionMs
+                                volumePixelAccum = 0f
+                            },
+                            onDragCancel = {
+                                gestureScrubTargetMs = null
+                                axis = DragGestureAxis.NONE
+                            },
+                            onDragEnd = {
+                                val target = gestureScrubTargetMs
+                                if (axis == DragGestureAxis.HORIZONTAL_SEEK && target != null) {
+                                    vm.playerController.seekTo(target)
+                                }
+                                gestureScrubTargetMs = null
+                                axis = DragGestureAxis.NONE
+                                lastInteractionMs = System.currentTimeMillis()
+                            },
+                            onDrag = { change, dragAmount ->
+                                totalX += dragAmount.x
+                                totalY += dragAmount.y
+                                val slop = 18f
+                                if (axis == DragGestureAxis.NONE) {
+                                    if (kotlin.math.abs(totalX) < slop && kotlin.math.abs(totalY) < slop) {
+                                        return@detectDragGestures
+                                    }
+                                    axis = if (kotlin.math.abs(totalX) > kotlin.math.abs(totalY)) {
+                                        DragGestureAxis.HORIZONTAL_SEEK
+                                    } else if (change.position.x < size.width / 2f) {
+                                        DragGestureAxis.VERTICAL_BRIGHTNESS
+                                    } else {
+                                        DragGestureAxis.VERTICAL_VOLUME
                                     }
                                 }
+
+                                when (axis) {
+                                    DragGestureAxis.HORIZONTAL_SEEK -> {
+                                        val dur = currentDurationMs
+                                        if (dur > 0L) {
+                                            val deltaMs = ((totalX / size.width.coerceAtLeast(1)) * 90_000f).toLong()
+                                            val target = (dragStartPosMs + deltaMs).coerceIn(0L, dur)
+                                            gestureScrubTargetMs = target
+                                            gestureScrubDeltaSec = ((target - dragStartPosMs) / 1000L).toInt()
+                                        }
+                                    }
+                                    DragGestureAxis.VERTICAL_BRIGHTNESS -> {
+                                        if (activity != null) {
+                                            val lp = activity.window.attributes
+                                            val cur = if (lp.screenBrightness < 0f) 0.5f else lp.screenBrightness
+                                            val next = (cur - dragAmount.y / 600f).coerceIn(0.05f, 1f)
+                                            lp.screenBrightness = next
+                                            activity.window.attributes = lp
+                                            verticalHudIsBrightness = true
+                                            verticalHudFraction = next
+                                            verticalHudNonce++
+                                        }
+                                    }
+                                    DragGestureAxis.VERTICAL_VOLUME -> {
+                                        volumePixelAccum += -dragAmount.y
+                                        val stepPx = 42f
+                                        val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                                        val curVol = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+                                        val steps = (volumePixelAccum / stepPx).toInt()
+                                        val nextVol = if (steps != 0) {
+                                            volumePixelAccum -= steps * stepPx
+                                            val nv = (curVol + steps).coerceIn(0, maxVol)
+                                            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, nv, 0)
+                                            nv
+                                        } else {
+                                            curVol
+                                        }
+                                        verticalHudIsBrightness = false
+                                        verticalHudFraction = nextVol.toFloat() / maxVol.toFloat()
+                                        verticalHudNonce++
+                                    }
+                                    DragGestureAxis.NONE -> Unit
+                                }
                             }
-                        }
+                        )
                     }
             )
 
-            // Dual Subtitles Overlay
+            // Dual Subtitles Overlay (lifted above HUD bar when controls are visible)
             DualSubtitleOverlay(
                 primaryText = state.runtime.primaryCueText,
                 secondaryText = state.runtime.secondaryCueText,
                 style = state.captionStyle,
-                modifier = Modifier.align(Alignment.BottomCenter)
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = if (controlsVisible && !isLocked) 88.dp else 0.dp)
             )
 
             // Buffering / Resolving indicator
@@ -318,14 +474,107 @@ fun MobilePlayerScreen(
                 )
             }
 
-            // Double-Tap Seek Flash
-            seekFlashText?.let { txt ->
+            // Hold-to-2x Speed indicator
+            if (holdSpeedActive) {
                 Surface(
-                    color = Color.Black.copy(alpha = 0.7f),
-                    shape = RoundedCornerShape(16.dp),
+                    color = Color.Black.copy(alpha = 0.78f),
+                    shape = RoundedCornerShape(20.dp),
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 24.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(Icons.Filled.FastForward, contentDescription = null, tint = ZenflixColors.Secondary, modifier = Modifier.size(16.dp))
+                        Text("2.0x Speed", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    }
+                }
+            }
+
+            // Left / Right Double-Tap Seek Flash
+            if (seekFlashSide != 0 && seekFlashSeconds != 0) {
+                val isForward = seekFlashSide > 0
+                val label = if (seekFlashSeconds > 0) "+${seekFlashSeconds}s" else "${seekFlashSeconds}s"
+                Surface(
+                    color = Color.Black.copy(alpha = 0.72f),
+                    shape = CircleShape,
+                    modifier = Modifier
+                        .align(if (isForward) Alignment.CenterEnd else Alignment.CenterStart)
+                        .padding(horizontal = 56.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 22.dp, vertical = 16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Icon(
+                            imageVector = if (isForward) Icons.Filled.FastForward else Icons.Filled.FastRewind,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(28.dp)
+                        )
+                        Text(label, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+
+            // Horizontal Slide Seek Preview Pill
+            gestureScrubTargetMs?.let { targetMs ->
+                val signed = if (gestureScrubDeltaSec >= 0) "+${gestureScrubDeltaSec}s" else "${gestureScrubDeltaSec}s"
+                Surface(
+                    color = Color.Black.copy(alpha = 0.82f),
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.align(Alignment.Center)
                 ) {
-                    Text(txt, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(16.dp))
+                    Column(
+                        modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = formatTimeMs(targetMs),
+                            color = Color.White,
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "$signed · Release to seek",
+                            color = ZenflixColors.Secondary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
+            }
+
+            // Brightness / Volume Vertical Slide Pill
+            verticalHudFraction?.let { frac ->
+                Surface(
+                    color = Color.Black.copy(alpha = 0.78f),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .align(if (verticalHudIsBrightness) Alignment.CenterStart else Alignment.CenterEnd)
+                        .padding(horizontal = 28.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (verticalHudIsBrightness) Icons.Filled.Brightness6 else Icons.AutoMirrored.Filled.VolumeUp,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Text(
+                            text = "${(frac * 100).toInt()}%",
+                            color = Color.White,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
 
@@ -394,6 +643,15 @@ fun MobilePlayerScreen(
                                     val endsAt = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(System.currentTimeMillis() + rem))
                                     BadgePill("Ends $endsAt", containerColor = Color.Black.copy(alpha = 0.6f))
                                 }
+                                IconButton(
+                                    onClick = {
+                                        val entries = AspectMode.entries
+                                        val next = entries[(entries.indexOf(state.runtime.aspectMode) + 1) % entries.size]
+                                        vm.setAspectMode(next)
+                                    }
+                                ) {
+                                    Icon(Icons.Filled.AspectRatio, contentDescription = "Aspect Ratio", tint = Color.White)
+                                }
                                 IconButton(onClick = onEnterPip) {
                                     Icon(Icons.Filled.PictureInPictureAlt, contentDescription = "PiP", tint = Color.White)
                                 }
@@ -428,27 +686,135 @@ fun MobilePlayerScreen(
                             }
                         }
 
-                        // Bottom Scrub Bar + Action Pills
+                        // Bottom Scrub Bar + Buffered Indicator + Action Pills
                         Column(modifier = Modifier.fillMaxWidth().align(Alignment.BottomCenter)) {
                             val dur = state.runtime.durationMs.coerceAtLeast(1L)
-                            Slider(
-                                value = (state.runtime.positionMs.toFloat() / dur).coerceIn(0f, 1f),
-                                onValueChange = { frac ->
-                                    lastInteractionMs = System.currentTimeMillis()
-                                    vm.playerController.seekTo((frac * dur).toLong())
+                            val shownPosMs = when {
+                                isSliderScrubbing -> sliderScrubMs
+                                gestureScrubTargetMs != null -> gestureScrubTargetMs!!
+                                else -> state.runtime.positionMs
+                            }
+                            if (isSliderScrubbing) {
+                                Surface(
+                                    color = Color.Black.copy(alpha = 0.8f),
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 4.dp)
+                                ) {
+                                    Text(
+                                        text = "${formatTimeMs(sliderScrubMs)} / ${formatTimeMs(state.runtime.durationMs)}",
+                                        color = ZenflixColors.Secondary,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
                                 }
-                            )
+                            }
+                            var barWidthPx by remember { mutableIntStateOf(1) }
+                            val activeFrac = (shownPosMs.toFloat() / dur).coerceIn(0f, 1f)
+                            val bufferedFrac = (state.runtime.bufferedMs.toFloat() / dur).coerceIn(0f, 1f)
+                            val trackHeight = if (isSliderScrubbing) 6.dp else 4.dp
+                            val thumbSize = if (isSliderScrubbing) 18.dp else 14.dp
+                            val density = LocalDensity.current
+
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(30.dp)
+                                    .onSizeChanged { barWidthPx = it.width.coerceAtLeast(1) }
+                                    .pointerInput(dur) {
+                                        detectTapGestures { offset ->
+                                            val frac = (offset.x / barWidthPx.toFloat()).coerceIn(0f, 1f)
+                                            vm.playerController.seekTo((frac * dur).toLong())
+                                            lastInteractionMs = System.currentTimeMillis()
+                                        }
+                                    }
+                                    .pointerInput(dur) {
+                                        detectHorizontalDragGestures(
+                                            onDragStart = { offset ->
+                                                isSliderScrubbing = true
+                                                val frac = (offset.x / barWidthPx.toFloat()).coerceIn(0f, 1f)
+                                                sliderScrubMs = (frac * dur).toLong()
+                                                lastInteractionMs = System.currentTimeMillis()
+                                            },
+                                            onHorizontalDrag = { change, _ ->
+                                                val frac = (change.position.x / barWidthPx.toFloat()).coerceIn(0f, 1f)
+                                                sliderScrubMs = (frac * dur).toLong()
+                                                lastInteractionMs = System.currentTimeMillis()
+                                            },
+                                            onDragEnd = {
+                                                if (isSliderScrubbing) {
+                                                    vm.playerController.seekTo(sliderScrubMs)
+                                                    isSliderScrubbing = false
+                                                }
+                                                lastInteractionMs = System.currentTimeMillis()
+                                            },
+                                            onDragCancel = { isSliderScrubbing = false }
+                                        )
+                                    },
+                                contentAlignment = Alignment.CenterStart
+                            ) {
+                                // Track backdrop
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(trackHeight)
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .background(Color.White.copy(alpha = 0.22f))
+                                ) {
+                                    // Buffered fill
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth(bufferedFrac)
+                                            .fillMaxHeight()
+                                            .background(Color.White.copy(alpha = 0.42f))
+                                    )
+                                    // Active progress fill
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth(activeFrac)
+                                            .fillMaxHeight()
+                                            .background(MaterialTheme.colorScheme.primary)
+                                    )
+                                }
+                                // Circular thumb
+                                val thumbOffsetDp = with(density) {
+                                    ((barWidthPx * activeFrac) - (thumbSize.toPx() / 2f))
+                                        .coerceIn(0f, (barWidthPx - thumbSize.toPx()).coerceAtLeast(0f))
+                                        .toDp()
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .offset(x = thumbOffsetDp)
+                                        .size(thumbSize)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.primary)
+                                )
+                            }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    "${formatTimeMs(state.runtime.positionMs)} / ${formatTimeMs(state.runtime.durationMs)}",
+                                    "${formatTimeMs(shownPosMs)} / ${formatTimeMs(state.runtime.durationMs)}",
                                     color = Color.White,
                                     fontSize = 12.sp
                                 )
-                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                val selectedQ = state.runtime.videoQualities.firstOrNull { it.isSelected }
+                                val qualityBtnLabel = when {
+                                    !state.runtime.isAutoQuality && selectedQ != null -> selectedQ.label
+                                    state.runtime.videoHeight > 0 -> "Auto (${state.runtime.videoHeight}p)"
+                                    else -> "Quality"
+                                }
+                                Row(
+                                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    TextButton(onClick = { showQualitySheet = true }) {
+                                        Icon(Icons.Filled.HighQuality, contentDescription = null, modifier = Modifier.size(16.dp), tint = ZenflixColors.Secondary)
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(qualityBtnLabel, color = ZenflixColors.Secondary, fontSize = 12.sp)
+                                    }
                                     TextButton(onClick = { showServersSheet = true }) {
                                         Icon(Icons.Filled.Dns, contentDescription = null, modifier = Modifier.size(16.dp), tint = Color.White)
                                         Spacer(Modifier.width(4.dp))
@@ -497,9 +863,116 @@ fun MobilePlayerScreen(
         }
     }
 
+    // Video Quality / Resolution Sheet
+    if (showQualitySheet) {
+        val qualitySheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showQualitySheet = false },
+            sheetState = qualitySheetState,
+            containerColor = ZenflixColors.Surface
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text("Video Quality & Resolution", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                val autoLabel = if (state.runtime.videoHeight > 0) {
+                    "Auto (Currently ${state.runtime.videoHeight}p)"
+                } else {
+                    "Auto (Adaptive)"
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (state.runtime.isAutoQuality) MaterialTheme.colorScheme.primary.copy(alpha = 0.25f) else ZenflixColors.SurfaceElevated)
+                        .clickable {
+                            vm.selectVideoQuality(null)
+                            showQualitySheet = false
+                        }
+                        .padding(12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(autoLabel, color = Color.White, fontWeight = FontWeight.SemiBold)
+                    if (state.runtime.isAutoQuality) BadgePill("ACTIVE", textColor = ZenflixColors.Secondary)
+                }
+
+                if (state.runtime.videoQualities.isNotEmpty()) {
+                    state.runtime.videoQualities.forEach { q ->
+                        val selected = !state.runtime.isAutoQuality && q.isSelected
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.25f) else ZenflixColors.SurfaceElevated)
+                                .clickable {
+                                    vm.selectVideoQuality(q)
+                                    showQualitySheet = false
+                                }
+                                .padding(12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column {
+                                Text(q.label, color = Color.White, fontWeight = FontWeight.SemiBold)
+                                if (q.bitrate > 0) {
+                                    Text("%.1f Mbps".format(q.bitrate / 1_000_000f), color = ZenflixColors.OnSurfaceMuted, fontSize = 11.sp)
+                                }
+                            }
+                            if (selected) BadgePill("SELECTED", textColor = ZenflixColors.Secondary)
+                        }
+                    }
+                } else {
+                    Text(
+                        text = if (state.runtime.videoHeight > 0) {
+                            "This stream only provides ${state.runtime.videoHeight}p in its playlist."
+                        } else {
+                            "Stream resolutions appear once the video manifest loads."
+                        },
+                        color = ZenflixColors.OnSurfaceMuted,
+                        fontSize = 12.sp
+                    )
+                }
+
+                val altNative = state.sources.filter { it.kind == SourceKind.NATIVE_HLS && it.id != activeSource?.id }
+                if (altNative.isNotEmpty()) {
+                    Spacer(Modifier.height(4.dp))
+                    Text("Other Native Streams", color = ZenflixColors.Secondary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    altNative.forEach { src ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(ZenflixColors.SurfaceElevated)
+                                .clickable {
+                                    vm.selectSource(src)
+                                    showQualitySheet = false
+                                }
+                                .padding(12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(src.label, color = Color.White, fontWeight = FontWeight.Medium)
+                            if (src.qualityLabel.isNotBlank()) BadgePill(src.qualityLabel, textColor = ZenflixColors.Secondary)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     // Sources & Servers Sheet
     if (showServersSheet) {
-        ModalBottomSheet(onDismissRequest = { showServersSheet = false }, containerColor = ZenflixColors.Surface) {
+        val serversSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showServersSheet = false },
+            sheetState = serversSheetState,
+            containerColor = ZenflixColors.Surface
+        ) {
             Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Sources & Servers (Native / Multi-Audio / Sub & Dub)", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                 LazyColumn(modifier = Modifier.height(260.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -529,7 +1002,12 @@ fun MobilePlayerScreen(
 
     // Audio Dubs, Primary & Secondary Subtitles, Timing Delay & Local File Sheet
     if (showTracksSheet) {
-        ModalBottomSheet(onDismissRequest = { showTracksSheet = false }, containerColor = ZenflixColors.Surface) {
+        val tracksSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showTracksSheet = false },
+            sheetState = tracksSheetState,
+            containerColor = ZenflixColors.Surface
+        ) {
             LazyColumn(
                 modifier = Modifier.fillMaxWidth().height(340.dp).padding(horizontal = 20.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -599,8 +1077,19 @@ fun MobilePlayerScreen(
 
     // Speed, Quality, Aspect Fit & Bookmarks Sheet
     if (showSettingsSheet) {
-        ModalBottomSheet(onDismissRequest = { showSettingsSheet = false }, containerColor = ZenflixColors.Surface) {
-            Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        val settingsSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showSettingsSheet = false },
+            sheetState = settingsSheetState,
+            containerColor = ZenflixColors.Surface
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 Text("Playback Speed", color = ZenflixColors.Secondary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f)) { spd ->

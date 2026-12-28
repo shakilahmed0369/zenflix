@@ -191,7 +191,7 @@ fun MobileHomeScreen(
                     Triple("Cartoons", "", "cartoons"),
                     Triple("Asian Drama", "", "asian")
                 )
-                items(quickTabs) { (label, t, c) ->
+                items(quickTabs, key = { it.first }) { (label, t, c) ->
                     SuggestionChip(
                         onClick = { onOpenBrowseCategory(t, c, "") },
                         label = { Text(label, color = ZenflixColors.OnSurface, fontSize = 12.sp) }
@@ -349,7 +349,7 @@ fun MobileHomeScreen(
                         contentPadding = PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        items(state.genres) { genre ->
+                        items(state.genres, key = { it }) { genre ->
                             SuggestionChip(
                                 onClick = { onOpenBrowseCategory("", "", genre.lowercase()) },
                                 label = { Text(genre, color = ZenflixColors.OnSurface) }

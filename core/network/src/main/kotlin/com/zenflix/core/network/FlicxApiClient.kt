@@ -22,6 +22,7 @@ import com.zenflix.core.model.TitleDetailBundle
 import com.zenflix.core.model.TonightResponse
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -58,9 +59,7 @@ class FlicxApiClient @Inject constructor(
 
         val (rawFeed, ids) = HtmlCatalogParser.parseHomeFeed(html)
         val rowMap = if (ids.isNotEmpty()) {
-            ids.chunked(100).flatMap { chunk ->
-                runCatching { getRows(chunk).rows }.getOrDefault(emptyList())
-            }.associateBy { it.id }
+            fetchRowsParallel(ids).associateBy { it.id }
         } else {
             emptyMap()
         }
@@ -242,19 +241,22 @@ class FlicxApiClient @Inject constructor(
     suspend fun getFranchiseDetail(slug: String): FranchiseDetail {
         val html = getText("$BASE_URL/franchise/$slug/")
         val (name, ids) = HtmlCatalogParser.parseFranchiseDetail(slug, html)
-        val rows = ids.chunked(100).flatMap { chunk ->
-            runCatching { getRows(chunk).rows }.getOrDefault(emptyList())
-        }
+        val rows = fetchRowsParallel(ids)
         return FranchiseDetail(slug = slug, name = name, titles = rows)
     }
 
     suspend fun getPersonFilmography(personId: String): Pair<String, List<TitleCard>> {
         val html = getText("$BASE_URL/person/$personId/")
         val (name, ids) = HtmlCatalogParser.parsePersonIds(html)
-        val rows = ids.chunked(100).flatMap { chunk ->
-            runCatching { getRows(chunk).rows }.getOrDefault(emptyList())
-        }
+        val rows = fetchRowsParallel(ids)
         return name to rows
+    }
+
+    private suspend fun fetchRowsParallel(ids: List<String>): List<TitleCard> = coroutineScope {
+        if (ids.isEmpty()) return@coroutineScope emptyList()
+        ids.chunked(100).map { chunk ->
+            async { runCatching { getRows(chunk).rows }.getOrDefault(emptyList()) }
+        }.awaitAll().flatten()
     }
 
     suspend fun getDirectFilesByTitleId(titleId: String): List<DirectFileEntry> {

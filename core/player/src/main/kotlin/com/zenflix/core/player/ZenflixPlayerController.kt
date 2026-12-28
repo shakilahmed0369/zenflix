@@ -22,6 +22,7 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
+import com.zenflix.core.database.DeviceProfiler
 import com.zenflix.core.model.AspectMode
 import com.zenflix.core.model.SkipSegment
 import com.zenflix.core.model.SubtitleTrackDto
@@ -88,7 +89,8 @@ data class PlayerRuntimeState(
 @OptIn(UnstableApi::class)
 class ZenflixPlayerController @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val okHttpClient: OkHttpClient
+    private val okHttpClient: OkHttpClient,
+    private val deviceProfiler: DeviceProfiler
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var tickerJob: Job? = null
@@ -135,8 +137,16 @@ class ZenflixPlayerController @Inject constructor(
         val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory)
             .setLoadErrorHandlingPolicy(MirrorRetryPolicy())
 
+        val isLowRam = deviceProfiler.isLowRamDevice
         val loadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(12_000, 45_000, 1500, 3000)
+            .setBufferDurationsMs(
+                if (isLowRam) 8_000 else 12_000,
+                if (isLowRam) 24_000 else 45_000,
+                if (isLowRam) 1_200 else 1_500,
+                if (isLowRam) 2_500 else 3_000
+            )
+            .setBackBuffer(if (isLowRam) 0 else 10_000, false)
+            .setPrioritizeTimeOverSizeThresholds(!isLowRam)
             .build()
 
         val player = ExoPlayer.Builder(context, renderersFactory)
@@ -294,16 +304,30 @@ class ZenflixPlayerController @Inject constructor(
             selector.setParameters(
                 selector.buildUponParameters()
                     .clearOverridesOfType(C.TRACK_TYPE_VIDEO)
+                    .clearVideoSizeConstraints()
             )
-            _state.update { it.copy(isAutoQuality = true) }
+            _state.update { cur ->
+                cur.copy(
+                    isAutoQuality = true,
+                    videoQualities = cur.videoQualities.map { it.copy(isSelected = false) }
+                )
+            }
             return
         }
         val group = player.currentTracks.groups.getOrNull(option.groupIndex)?.mediaTrackGroup ?: return
         selector.setParameters(
             selector.buildUponParameters()
+                .clearVideoSizeConstraints()
                 .setOverrideForType(TrackSelectionOverride(group, option.trackIndex))
         )
-        _state.update { it.copy(isAutoQuality = false) }
+        _state.update { cur ->
+            cur.copy(
+                isAutoQuality = false,
+                videoQualities = cur.videoQualities.map { q ->
+                    q.copy(isSelected = q.height == option.height && q.groupIndex == option.groupIndex)
+                }
+            )
+        }
     }
 
     fun skipActiveSegment() {
@@ -346,15 +370,21 @@ class ZenflixPlayerController @Inject constructor(
         tickerJob = scope.launch {
             while (true) {
                 val player = exoPlayer
+                var playing = false
                 if (player != null) {
+                    playing = player.isPlaying
                     val pos = player.currentPosition.coerceAtLeast(0L)
                     val dur = player.duration.coerceAtLeast(0L)
                     val buf = player.bufferedPosition.coerceAtLeast(0L)
 
-                    val posSec = pos / 1000.0
-                    val activeSkip = skips.firstOrNull { seg ->
-                        val endSec = seg.end ?: (seg.start + 90.0)
-                        posSec >= seg.start && posSec < endSec - 1.0
+                    val activeSkip = if (skips.isEmpty()) {
+                        null
+                    } else {
+                        val posSec = pos / 1000.0
+                        skips.firstOrNull { seg ->
+                            val endSec = seg.end ?: (seg.start + 90.0)
+                            posSec >= seg.start && posSec < endSec - 1.0
+                        }
                     }
 
                     if (activeSkip != null && lastAutoSkippedStart != activeSkip.start) {
@@ -367,27 +397,39 @@ class ZenflixPlayerController @Inject constructor(
                         }
                     }
 
-                    val primaryText = WebVttParser.findActiveCue(primarySubCues, pos, subtitleDelayMs)
-                    val secondaryText = WebVttParser.findActiveCue(secondarySubCues, pos, subtitleDelayMs)
+                    val primaryText = if (primarySubCues.isEmpty()) "" else
+                        WebVttParser.findActiveCue(primarySubCues, pos, subtitleDelayMs)
+                    val secondaryText = if (secondarySubCues.isEmpty()) "" else
+                        WebVttParser.findActiveCue(secondarySubCues, pos, subtitleDelayMs)
 
-                    _state.update {
-                        it.copy(
-                            positionMs = pos,
-                            durationMs = dur,
-                            bufferedMs = buf,
-                            primaryCueText = primaryText,
-                            secondaryCueText = secondaryText,
-                            activeSkip = activeSkip
-                        )
+                    val cur = _state.value
+                    if (
+                        cur.positionMs != pos ||
+                        cur.durationMs != dur ||
+                        cur.bufferedMs != buf ||
+                        cur.primaryCueText != primaryText ||
+                        cur.secondaryCueText != secondaryText ||
+                        cur.activeSkip != activeSkip
+                    ) {
+                        _state.update {
+                            it.copy(
+                                positionMs = pos,
+                                durationMs = dur,
+                                bufferedMs = buf,
+                                primaryCueText = primaryText,
+                                secondaryCueText = secondaryText,
+                                activeSkip = activeSkip
+                            )
+                        }
                     }
 
                     val now = System.currentTimeMillis()
-                    if (dur > 0L && player.isPlaying && now - lastSaveAt >= 5000L) {
+                    if (dur > 0L && playing && now - lastSaveAt >= 5000L) {
                         lastSaveAt = now
                         onProgressHeartbeat?.invoke(pos, dur)
                     }
                 }
-                delay(150L)
+                delay(if (playing) 150L else 400L)
             }
         }
     }
