@@ -254,6 +254,43 @@ code {
   background: var(--rule);
 }
 
+/* Trust & Transparency Strip */
+.trust-strip {
+  background: var(--surface);
+  padding: 24px 0;
+}
+
+.trust-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.trust-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.trust-item svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--amber);
+}
+
+.trust-item strong {
+  display: block;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.trust-item span {
+  display: block;
+  font-size: 13px;
+  color: var(--muted);
+}
+
 /* Alternating Split Sections (Netflix Jumbotron rhythm) */
 .split-section {
   padding: 76px 0;
@@ -270,7 +307,8 @@ code {
   order: 2;
 }
 
-.split-reverse .split-phones {
+.split-reverse .split-phones,
+.split-reverse .split-media {
   order: 1;
 }
 
@@ -292,6 +330,10 @@ code {
 .split-media {
   position: relative;
   padding-bottom: 68px;
+}
+
+.split-media-clean {
+  padding-bottom: 0;
 }
 
 .tv-frame {
@@ -319,6 +361,11 @@ code {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 18px;
   align-items: start;
+}
+
+.split-phones-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
 }
 
 .phone-frame {
@@ -407,7 +454,7 @@ code {
 }
 
 .closing-inner {
-  max-width: 760px;
+  max-width: 860px;
 }
 
 .closing-inner h2 {
@@ -422,12 +469,46 @@ code {
   margin-bottom: 24px;
 }
 
+.install-steps {
+  margin: 26px auto 0;
+  max-width: 720px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.install-step {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 13px;
+  text-align: left;
+  color: var(--muted);
+}
+
+.step-num {
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  background: var(--red);
+  color: #FFFFFF;
+  font-size: 12px;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+}
+
 .builds-disclosure {
-  margin-top: 24px;
+  margin-top: 26px;
   text-align: left;
   display: inline-block;
   width: 100%;
-  max-width: 660px;
+  max-width: 780px;
 }
 
 .builds-disclosure summary {
@@ -446,28 +527,54 @@ code {
 
 .builds-grid {
   margin-top: 18px;
-  padding: 18px 20px;
+  padding: 20px 22px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 10px;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 18px;
+  gap: 20px;
 }
 
 .builds-col {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
   font-size: 13px;
 }
 
 .builds-col a {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+  color: var(--text);
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--surface-alt);
+}
+
+.builds-col a code {
+  font-size: 11px;
   color: var(--muted);
+  background: transparent;
+  padding: 0;
 }
 
 .builds-col a:hover {
-  color: var(--text);
+  outline: 1px solid var(--amber);
+}
+
+.verify-note {
+  margin-top: 12px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.verify-note a {
+  color: var(--amber);
   text-decoration: underline;
 }
 
@@ -502,18 +609,29 @@ code {
     padding: 108px 0 64px;
   }
 
+  .trust-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .split-section {
     padding: 56px 0;
   }
 
   .split-grid,
-  .builds-grid {
+  .builds-grid,
+  .install-steps {
     grid-template-columns: 1fr;
-    gap: 28px;
+    gap: 20px;
+  }
+
+  .split-phones-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
   }
 
   .split-reverse .split-copy,
-  .split-reverse .split-phones {
+  .split-reverse .split-phones,
+  .split-reverse .split-media {
     order: initial;
   }
 

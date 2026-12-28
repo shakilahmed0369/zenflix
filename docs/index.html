@@ -52,6 +52,52 @@
       </div>
     </section>
 
+    <!-- Trust & Transparency Strip -->
+    <section class="trust-strip" aria-label="Release verification highlights">
+      <div class="container trust-grid">
+        <div class="trust-item">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+            <path d="m9 12 2 2 4-4"/>
+          </svg>
+          <div>
+            <strong>Signed v1.0.0 Builds</strong>
+            <span>Published APK signatures &amp; SHA-256 digests</span>
+          </div>
+        </div>
+        <div class="trust-item">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <polyline points="16 18 22 12 16 6"/>
+            <polyline points="8 6 2 12 8 18"/>
+          </svg>
+          <div>
+            <strong>Open Source Code</strong>
+            <span>Inspect Kotlin &amp; Gradle build scripts on GitHub</span>
+          </div>
+        </div>
+        <div class="trust-item">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+            <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+          </svg>
+          <div>
+            <strong>Local-Only Data</strong>
+            <span>No login, no account, history saved on device</span>
+          </div>
+        </div>
+        <div class="trust-item">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <rect x="2" y="4" width="20" height="14" rx="2"/>
+            <path d="M8 21h8M12 18v3"/>
+          </svg>
+          <div>
+            <strong>Phone &amp; TV Tested</strong>
+            <span>Separate touch and D-pad remote APKs</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <div class="section-rule" aria-hidden="true"></div>
 
     <!-- Split 1: Watch on phone & TV -->
@@ -81,11 +127,14 @@
           <h2>Find something good in seconds.</h2>
           <p>Browse over 28,000 films, shows, anime, and K-dramas. Filter search results by type, genre, release year, rating, or 4K availability, or let Tonight+ pick five titles matched to your mood.</p>
         </div>
-        <div class="split-phones">
+        <div class="split-phones split-phones-3">
           <div class="phone-frame">
             <img src="assets/screen-home.webp" alt="Zenflix home screen featuring featured show and anime rail" width="480" height="1067" loading="lazy" />
           </div>
           <div class="phone-frame phone-offset">
+            <img src="assets/screen-browse.webp" alt="Zenflix browse screen showing over 28,000 films, series, anime, and K-dramas" width="480" height="1067" loading="lazy" />
+          </div>
+          <div class="phone-frame">
             <img src="assets/screen-search.webp" alt="Zenflix search screen with genre and format filters" width="480" height="1067" loading="lazy" />
           </div>
         </div>
@@ -107,6 +156,23 @@
           </div>
           <div class="phone-frame phone-offset">
             <img src="assets/screen-tonight.webp" alt="Tonight mood picker showing recommended series" width="480" height="1067" loading="lazy" />
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="section-rule" aria-hidden="true"></div>
+
+    <!-- Split 4: Dedicated Android TV Living Room App -->
+    <section class="split-section">
+      <div class="container split-grid split-reverse">
+        <div class="split-copy">
+          <h2>Built for your TV remote too.</h2>
+          <p>The dedicated Android TV app adapts from 24-inch bedroom sets to 64-inch living room screens with clear focus highlights, episode switching, subtitles, and 1080p quality controls right from a standard D-pad.</p>
+        </div>
+        <div class="split-media split-media-clean">
+          <div class="tv-frame">
+            <img src="assets/hero-showcase.webp" alt="Zenflix running on a wall-mounted smart TV with remote control and smartphone" width="1280" height="720" loading="lazy" />
           </div>
         </div>
       </div>
@@ -159,36 +225,80 @@
 
     <div class="section-rule" aria-hidden="true"></div>
 
-    <!-- Bottom Download CTA -->
+    <!-- Bottom Download CTA & Verification -->
     <section id="download" class="closing-cta">
       <div class="container closing-inner">
         <h2>Ready to watch?</h2>
-        <p class="closing-sub">Choose your device to download Zenflix v1.0.0.</p>
+        <p class="closing-sub">Choose your device to download signed Zenflix v1.0.0 release APKs directly from GitHub.</p>
         <div class="hero-ctas">
           <a href="https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.0/app-mobile-universal-release.apk" class="btn btn-red btn-lg">
-            Phone &amp; Tablet APK (6.6 MB)
+            Phone &amp; Tablet APK (6.62 MB)
           </a>
           <a href="https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.0/app-tv-universal-release.apk" class="btn btn-ghost btn-lg">
-            Android TV APK (6.4 MB)
+            Android TV APK (6.44 MB)
           </a>
         </div>
 
-        <details class="builds-disclosure">
-          <summary>Smaller device-specific downloads (~4.5 MB)</summary>
+        <div class="install-steps" aria-label="Quick install guide">
+          <div class="install-step">
+            <span class="step-num">1</span>
+            <span>Download directly from GitHub Releases</span>
+          </div>
+          <div class="install-step">
+            <span class="step-num">2</span>
+            <span>Open the APK and allow one-time install</span>
+          </div>
+          <div class="install-step">
+            <span class="step-num">3</span>
+            <span>Start watching with zero sign-up</span>
+          </div>
+        </div>
+
+        <details class="builds-disclosure" open>
+          <summary>All APK builds &amp; SHA-256 checksums (v1.0.0)</summary>
           <div class="builds-grid">
             <div class="builds-col">
               <strong>Mobile Builds</strong>
-              <a href="https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.0/app-mobile-arm64-v8a-release.apk">Modern Android (arm64-v8a) &mdash; 4.52 MB</a>
-              <a href="https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.0/app-mobile-armeabi-v7a-release.apk">Older 32-bit Android (armeabi-v7a) &mdash; 4.51 MB</a>
-              <a href="https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.0/app-mobile-x86_64-release.apk">x86_64 Tablets &amp; Emulators &mdash; 4.53 MB</a>
+              <a href="https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.0/app-mobile-universal-release.apk">
+                Universal APK &mdash; 6.62 MB
+                <code>sha256:82e8b417...abdd0</code>
+              </a>
+              <a href="https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.0/app-mobile-arm64-v8a-release.apk">
+                Modern Android (arm64-v8a) &mdash; 4.52 MB
+                <code>sha256:adadd620...4b05f</code>
+              </a>
+              <a href="https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.0/app-mobile-armeabi-v7a-release.apk">
+                32-bit Android (armeabi-v7a) &mdash; 4.51 MB
+                <code>sha256:5bd2c8a1...fcdcc</code>
+              </a>
+              <a href="https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.0/app-mobile-x86_64-release.apk">
+                x86_64 Tablets &amp; Emulators &mdash; 4.53 MB
+                <code>sha256:9a4bf8ed...a9005</code>
+              </a>
             </div>
             <div class="builds-col">
               <strong>Android TV Builds</strong>
-              <a href="https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.0/app-tv-arm64-v8a-release.apk">64-bit Android TV (arm64-v8a) &mdash; 4.34 MB</a>
-              <a href="https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.0/app-tv-armeabi-v7a-release.apk">32-bit TV Sticks (armeabi-v7a) &mdash; 4.33 MB</a>
-              <a href="https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.0/app-tv-x86_64-release.apk">x86_64 TV Emulators &mdash; 4.35 MB</a>
+              <a href="https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.0/app-tv-universal-release.apk">
+                Universal TV APK &mdash; 6.44 MB
+                <code>sha256:3b06c43f...9d6de</code>
+              </a>
+              <a href="https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.0/app-tv-arm64-v8a-release.apk">
+                64-bit Android TV (arm64-v8a) &mdash; 4.34 MB
+                <code>sha256:6fd12e24...6ba56</code>
+              </a>
+              <a href="https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.0/app-tv-armeabi-v7a-release.apk">
+                32-bit TV Sticks (armeabi-v7a) &mdash; 4.33 MB
+                <code>sha256:79731b97...eca0b</code>
+              </a>
+              <a href="https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.0/app-tv-x86_64-release.apk">
+                x86_64 TV Emulators &mdash; 4.35 MB
+                <code>sha256:dfcfd3fe...18ec4</code>
+              </a>
             </div>
           </div>
+          <p class="verify-note">
+            Verify full digests or download zipped source archives directly on the <a href="https://github.com/shakilahmed0369/zenflix/releases/tag/v1.0.0" target="_blank" rel="noopener">GitHub v1.0.0 Release page</a>.
+          </p>
         </details>
       </div>
     </section>
