@@ -103,7 +103,12 @@ class CatalogRepository @Inject constructor(
                 else -> null
             }
         }
-        return filterForProfile(matches, profile).take(20)
+        return filterForProfile(matches, profile).take(60)
+    }
+
+    suspend fun getIndexGenres(): List<String> {
+        warmLocalSearchIndex()
+        return memoryIndex?.genres.orEmpty()
     }
 
     suspend fun searchRemote(query: String, offset: Int = 0, size: Int = 40): BrowseResponse =

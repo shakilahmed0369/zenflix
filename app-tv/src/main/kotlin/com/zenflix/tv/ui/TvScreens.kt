@@ -69,7 +69,10 @@ import com.zenflix.core.ui.theme.parseHexColorOrDefault
 import com.zenflix.core.ui.vm.BrowseViewModel
 import com.zenflix.core.ui.vm.HomeViewModel
 import com.zenflix.core.ui.vm.LibraryViewModel
+import com.zenflix.core.ui.vm.SearchMediaType
+import com.zenflix.core.ui.vm.SearchSort
 import com.zenflix.core.ui.vm.SearchViewModel
+import com.zenflix.core.ui.vm.SearchYearRange
 import com.zenflix.core.ui.vm.TonightViewModel
 
 @Composable
@@ -410,13 +413,14 @@ fun TvBrowseScreen(
     }
 }
 
+@OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 fun TvSearchScreen(
     vm: SearchViewModel,
     onOpenTitle: (String) -> Unit
 ) {
     val state by vm.uiState.collectAsStateWithLifecycle()
-    val displayed = if (state.remoteResults.isNotEmpty()) state.remoteResults else state.instantResults
+    val displayed = state.displayedResults
 
     Column(
         modifier = Modifier
@@ -424,24 +428,154 @@ fun TvSearchScreen(
             .background(ZenflixColors.Background)
             .padding(horizontal = 48.dp, vertical = 20.dp)
     ) {
-        OutlinedTextField(
-            value = state.query,
-            onValueChange = vm::onQueryChange,
-            placeholder = { Text("Search movies, TV, anime, cast...") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
-        Spacer(Modifier.height(16.dp))
-        LazyVerticalGrid(
-            columns = GridCells.Adaptive(146.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            items(displayed, key = { it.id }) { card ->
-                TvFocusPosterCard(card = card, onClick = {
-                    vm.commitSearch(state.query)
-                    onOpenTitle(card.id)
-                })
+            OutlinedTextField(
+                value = state.query,
+                onValueChange = vm::onQueryChange,
+                placeholder = { Text("Search movies, TV, anime, cast...") },
+                singleLine = true,
+                modifier = Modifier.weight(1f)
+            )
+            if (!state.filter.isDefault) {
+                OutlinedButton(onClick = vm::resetFilters) {
+                    Text("Reset (${state.filter.activeCount})")
+                }
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(SearchMediaType.entries) { mediaType ->
+                FilterChip(
+                    selected = state.filter.type == mediaType,
+                    onClick = { vm.updateFilter { it.copy(type = mediaType) } },
+                    content = { Text(mediaType.label) }
+                )
+            }
+            item {
+                FilterChip(
+                    selected = state.filter.uhdOnly,
+                    onClick = { vm.updateFilter { it.copy(uhdOnly = !it.uhdOnly) } },
+                    content = { Text("4K UHD") }
+                )
+            }
+            item {
+                FilterChip(
+                    selected = state.filter.minRating == 7.0,
+                    onClick = {
+                        vm.updateFilter {
+                            it.copy(minRating = if (it.minRating == 7.0) null else 7.0)
+                        }
+                    },
+                    content = { Text("7+ ★") }
+                )
+            }
+            item {
+                FilterChip(
+                    selected = state.filter.playableOnly,
+                    onClick = { vm.updateFilter { it.copy(playableOnly = !it.playableOnly) } },
+                    content = { Text("Playable") }
+                )
+            }
+            items(SearchYearRange.entries.filter { it != SearchYearRange.ANY }) { yr ->
+                FilterChip(
+                    selected = state.filter.yearRange == yr,
+                    onClick = {
+                        vm.updateFilter {
+                            it.copy(yearRange = if (it.yearRange == yr) SearchYearRange.ANY else yr)
+                        }
+                    },
+                    content = { Text(yr.label) }
+                )
+            }
+        }
+
+        Spacer(Modifier.height(8.dp))
+
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(SearchSort.entries) { sortOpt ->
+                FilterChip(
+                    selected = state.filter.sort == sortOpt,
+                    onClick = { vm.updateFilter { it.copy(sort = sortOpt) } },
+                    content = { Text("Sort: ${sortOpt.label}") }
+                )
+            }
+            item {
+                FilterChip(
+                    selected = state.filter.genre.isBlank(),
+                    onClick = { vm.updateFilter { it.copy(genre = "") } },
+                    content = { Text("All Genres") }
+                )
+            }
+            items(state.availableGenres) { genre ->
+                FilterChip(
+                    selected = state.filter.genre.equals(genre, ignoreCase = true),
+                    onClick = {
+                        vm.updateFilter {
+                            it.copy(genre = if (it.genre.equals(genre, ignoreCase = true)) "" else genre)
+                        }
+                    },
+                    content = { Text(genre) }
+                )
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        if (state.query.trim().length >= 2) {
+            val summary = if (!state.filter.isDefault && state.rawDisplayedCount > 0) {
+                "${displayed.size} of ${state.rawDisplayedCount} matches"
+            } else {
+                "${displayed.size} results"
+            }
+            Text(summary, color = ZenflixColors.OnSurfaceMuted, fontSize = 13.sp)
+            Spacer(Modifier.height(10.dp))
+        }
+
+        if (state.isSearching && displayed.isEmpty()) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+        } else if (state.query.trim().length >= 2 && displayed.isEmpty()) {
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = if (state.rawDisplayedCount > 0 && !state.filter.isDefault) {
+                        "No titles match the active search filters"
+                    } else {
+                        "No results found"
+                    },
+                    color = ZenflixColors.OnSurfaceMuted,
+                    fontSize = 16.sp
+                )
+                if (!state.filter.isDefault) {
+                    Spacer(Modifier.height(12.dp))
+                    Button(onClick = vm::resetFilters) {
+                        Text("Reset Filters")
+                    }
+                }
+            }
+        } else {
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(146.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalArrangement = Arrangement.spacedBy(18.dp),
+                contentPadding = PaddingValues(bottom = 28.dp)
+            ) {
+                items(displayed, key = { it.id }) { card ->
+                    TvFocusPosterCard(card = card, onClick = {
+                        vm.commitSearch(state.query)
+                        onOpenTitle(card.id)
+                    })
+                }
             }
         }
     }
