@@ -34,7 +34,7 @@ class ProfileRepository @Inject constructor(
 ) {
     companion object {
         const val MAX_PROFILES = 5
-        private val AVATAR_HUES = listOf(38, 12, 340, 285, 230, 195, 160, 100)
+        private val AVATAR_HUES = listOf(357, 38, 210, 285, 160, 330, 195, 100)
     }
 
     val profiles: Flow<List<UserProfile>> = profileDao.observeProfiles().map { list ->

@@ -6,24 +6,32 @@ import android.os.Bundle
 import android.util.Rational
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Scaffold
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -104,27 +112,16 @@ class MainActivity : ComponentActivity() {
                     FloatingNavTab("discover", "Tonight+", ZenflixIcons.Tonight, ZenflixIcons.TonightFill),
                     FloatingNavTab("library", "Library", ZenflixIcons.Library, ZenflixIcons.LibraryFill)
                 )
-                val showBottomBar = tabs.any { it.route == currentRoute }
-                val tabRoutes = tabs.map { it.route }.toSet()
+                val showBottomBar = currentRoute == null || currentRoute == "main"
+                var selectedTab by rememberSaveable { mutableStateOf("home") }
+                val visitedTabs = remember { mutableStateListOf("home") }
                 val hazeState = rememberHazeState(blurEnabled = !isLite)
 
-                fun navigateToTab(route: String) {
-                    if (currentRoute == route) return
-                    val startDestination = navController.graph.findStartDestination()
-                    if (route == startDestination.route) {
-                        if (!navController.popBackStack(startDestination.id, inclusive = false, saveState = true)) {
-                            navController.navigate(route) {
-                                popUpTo(startDestination.id) { inclusive = true }
-                                launchSingleTop = true
-                            }
-                        }
-                    } else {
-                        navController.navigate(route) {
-                            popUpTo(startDestination.id) { saveState = true }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
+                fun selectTab(route: String) {
+                    if (route !in visitedTabs) {
+                        visitedTabs.add(route)
                     }
+                    selectedTab = route
                 }
 
                 Scaffold(
@@ -133,9 +130,9 @@ class MainActivity : ComponentActivity() {
                         if (showBottomBar) {
                             FloatingFrostedNavBar(
                                 tabs = tabs,
-                                currentRoute = currentRoute,
+                                currentRoute = selectedTab,
                                 hazeState = hazeState,
-                                onSelectTab = ::navigateToTab
+                                onSelectTab = ::selectTab
                             )
                         }
                     }
@@ -145,67 +142,77 @@ class MainActivity : ComponentActivity() {
                     ) {
                         NavHost(
                             navController = navController,
-                            startDestination = "home",
-                            enterTransition = {
-                                val from = initialState.destination.route
-                                val to = targetState.destination.route
-                                if (from in tabRoutes && to in tabRoutes) {
-                                    EnterTransition.None
-                                } else {
-                                    fadeIn(animationSpec = tween(150))
-                                }
-                            },
-                            exitTransition = {
-                                val from = initialState.destination.route
-                                val to = targetState.destination.route
-                                if (from in tabRoutes && to in tabRoutes) {
-                                    ExitTransition.None
-                                } else {
-                                    fadeOut(animationSpec = tween(120))
-                                }
-                            },
-                            popEnterTransition = {
-                                val from = initialState.destination.route
-                                val to = targetState.destination.route
-                                if (from in tabRoutes && to in tabRoutes) {
-                                    EnterTransition.None
-                                } else {
-                                    fadeIn(animationSpec = tween(150))
-                                }
-                            },
-                            popExitTransition = {
-                                val from = initialState.destination.route
-                                val to = targetState.destination.route
-                                if (from in tabRoutes && to in tabRoutes) {
-                                    ExitTransition.None
-                                } else {
-                                    fadeOut(animationSpec = tween(120))
-                                }
-                            },
+                            startDestination = "main",
+                            enterTransition = { fadeIn(animationSpec = tween(150)) },
+                            exitTransition = { fadeOut(animationSpec = tween(120)) },
+                            popEnterTransition = { fadeIn(animationSpec = tween(150)) },
+                            popExitTransition = { fadeOut(animationSpec = tween(120)) },
                             modifier = if (showBottomBar) {
-                                Modifier
-                                    .padding(top = innerPadding.calculateTopPadding())
-                                    .hazeSource(state = hazeState)
+                                Modifier.padding(top = innerPadding.calculateTopPadding())
                             } else {
                                 Modifier.padding(innerPadding)
                             }
                         ) {
-                        composable("home") {
-                            val vm: HomeViewModel = hiltViewModel()
-                            MobileHomeScreen(
-                                vm = vm,
-                                onOpenTitle = { id -> navController.navigate("detail/$id") },
-                                onPlayTitle = { id, s, e ->
-                                    navController.navigate("player/$id/${s ?: 0}/${e ?: 0}")
-                                },
-                                onOpenBrowseCategory = { type, cat, genre ->
-                                    navController.navigate("browse?type=$type&cat=$cat&genre=$genre")
-                                },
-                                onOpenProfiles = { navigateToTab("library") },
-                                onOpenSearch = { navigateToTab("search") },
-                                availableUpdate = updateState.latestInfo,
-                                onOpenUpdate = updateVm::openAvailableUpdateDialog
-                            )
+                        composable("main") {
+                            val homeVm: HomeViewModel = hiltViewModel()
+                            val browseVm: BrowseViewModel = hiltViewModel()
+                            val searchVm: SearchViewModel = hiltViewModel()
+                            val scheduleVm: ScheduleViewModel = hiltViewModel()
+                            val tonightVm: TonightViewModel = hiltViewModel()
+                            val franchisesVm: FranchisesViewModel = hiltViewModel()
+                            val libraryVm: LibraryViewModel = hiltViewModel()
+
+                            InstantTabContainer(
+                                activeRoute = selectedTab,
+                                visitedTabs = visitedTabs,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .hazeSource(state = hazeState)
+                            ) { route ->
+                                when (route) {
+                                    "home" -> MobileHomeScreen(
+                                        vm = homeVm,
+                                        onOpenTitle = { id -> navController.navigate("detail/$id") },
+                                        onPlayTitle = { id, s, e ->
+                                            navController.navigate("player/$id/${s ?: 0}/${e ?: 0}")
+                                        },
+                                        onOpenBrowseCategory = { type, cat, genre ->
+                                            navController.navigate("browse?type=$type&cat=$cat&genre=$genre")
+                                        },
+                                        onOpenProfiles = { selectTab("library") },
+                                        onOpenSearch = { selectTab("search") },
+                                        availableUpdate = updateState.latestInfo,
+                                        onOpenUpdate = updateVm::openAvailableUpdateDialog
+                                    )
+                                    "browse" -> MobileBrowseScreen(
+                                        vm = browseVm,
+                                        onOpenTitle = { id -> navController.navigate("detail/$id") }
+                                    )
+                                    "search" -> MobileSearchScreen(
+                                        vm = searchVm,
+                                        onOpenTitle = { id -> navController.navigate("detail/$id") }
+                                    )
+                                    "discover" -> MobileDiscoverHubScreen(
+                                        scheduleVm = scheduleVm,
+                                        tonightVm = tonightVm,
+                                        franchisesVm = franchisesVm,
+                                        onOpenTitle = { id -> navController.navigate("detail/$id") }
+                                    )
+                                    "library" -> MobileLibraryScreen(
+                                        vm = libraryVm,
+                                        onOpenTitle = { id -> navController.navigate("detail/$id") },
+                                        onPlayOffline = { id -> navController.navigate("player/$id/0/0") },
+                                        updateState = updateState,
+                                        onCheckUpdates = {
+                                            updateVm.checkForUpdatesManual(
+                                                currentVersionName = BuildConfig.VERSION_NAME,
+                                                flavor = AppFlavor.MOBILE
+                                            )
+                                        },
+                                        onOpenUpdate = updateVm::openAvailableUpdateDialog
+                                    )
+                                }
+                            }
                         }
 
                         composable(
@@ -221,58 +228,13 @@ class MainActivity : ComponentActivity() {
                             val c = entry.arguments?.getString("cat").orEmpty()
                             val g = entry.arguments?.getString("genre").orEmpty()
                             if (t.isNotEmpty() || c.isNotEmpty() || g.isNotEmpty()) {
-                                androidx.compose.runtime.LaunchedEffect(t, c, g) {
+                                LaunchedEffect(t, c, g) {
                                     vm.setPresetCategory(type = t, cat = c, genre = g)
                                 }
                             }
                             MobileBrowseScreen(
                                 vm = vm,
                                 onOpenTitle = { id -> navController.navigate("detail/$id") }
-                            )
-                        }
-
-                        composable("browse") {
-                            val vm: BrowseViewModel = hiltViewModel()
-                            MobileBrowseScreen(
-                                vm = vm,
-                                onOpenTitle = { id -> navController.navigate("detail/$id") }
-                            )
-                        }
-
-                        composable("search") {
-                            val vm: SearchViewModel = hiltViewModel()
-                            MobileSearchScreen(
-                                vm = vm,
-                                onOpenTitle = { id -> navController.navigate("detail/$id") }
-                            )
-                        }
-
-                        composable("discover") {
-                            val scheduleVm: ScheduleViewModel = hiltViewModel()
-                            val tonightVm: TonightViewModel = hiltViewModel()
-                            val franchisesVm: FranchisesViewModel = hiltViewModel()
-                            MobileDiscoverHubScreen(
-                                scheduleVm = scheduleVm,
-                                tonightVm = tonightVm,
-                                franchisesVm = franchisesVm,
-                                onOpenTitle = { id -> navController.navigate("detail/$id") }
-                            )
-                        }
-
-                        composable("library") {
-                            val vm: LibraryViewModel = hiltViewModel()
-                            MobileLibraryScreen(
-                                vm = vm,
-                                onOpenTitle = { id -> navController.navigate("detail/$id") },
-                                onPlayOffline = { id -> navController.navigate("player/$id/0/0") },
-                                updateState = updateState,
-                                onCheckUpdates = {
-                                    updateVm.checkForUpdatesManual(
-                                        currentVersionName = BuildConfig.VERSION_NAME,
-                                        flavor = AppFlavor.MOBILE
-                                    )
-                                },
-                                onOpenUpdate = updateVm::openAvailableUpdateDialog
                             )
                         }
 
@@ -288,7 +250,10 @@ class MainActivity : ComponentActivity() {
                                     navController.navigate("player/$id/${s ?: 0}/${e ?: 0}")
                                 },
                                 onOpenTitle = { id -> navController.navigate("detail/$id") },
-                                onOpenFranchise = { navController.navigate("discover") }
+                                onOpenFranchise = {
+                                    selectTab("discover")
+                                    navController.popBackStack("main", inclusive = false)
+                                }
                             )
                         }
 
@@ -307,6 +272,10 @@ class MainActivity : ComponentActivity() {
                                 onEnterPip = { enterPipIfSupported() }
                             )
                         }
+                    }
+
+                    BackHandler(enabled = showBottomBar && selectedTab != "home") {
+                        selectTab("home")
                     }
                     }
                 }
@@ -329,6 +298,41 @@ class MainActivity : ComponentActivity() {
                 .setAspectRatio(Rational(16, 9))
                 .build()
             enterPictureInPictureMode(params)
+        }
+    }
+}
+
+/**
+ * Keeps already-visited top-level tab compositions warm in memory while measuring and placing
+ * only [activeRoute], giving single-frame tab switching with zero re-composition lag.
+ */
+@Composable
+private fun InstantTabContainer(
+    activeRoute: String,
+    visitedTabs: List<String>,
+    modifier: Modifier = Modifier,
+    content: @Composable (route: String) -> Unit
+) {
+    Layout(
+        modifier = modifier,
+        content = {
+            visitedTabs.forEach { route ->
+                key(route) {
+                    Box(Modifier.fillMaxSize()) {
+                        content(route)
+                    }
+                }
+            }
+        }
+    ) { measurables, constraints ->
+        val activeIndex = visitedTabs.indexOf(activeRoute)
+        val activePlaceable = if (activeIndex in measurables.indices) {
+            measurables[activeIndex].measure(constraints)
+        } else {
+            null
+        }
+        layout(constraints.maxWidth, constraints.maxHeight) {
+            activePlaceable?.placeRelative(0, 0)
         }
     }
 }

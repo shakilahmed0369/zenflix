@@ -44,6 +44,7 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import com.zenflix.core.model.CaptionStylePrefs
 import com.zenflix.core.model.TitleCard
+import com.zenflix.core.model.UserProfile
 import com.zenflix.core.model.WatchProgress
 import com.zenflix.core.network.ImageUrlResolver
 import com.zenflix.core.ui.icons.ZenflixIcons
@@ -501,6 +502,13 @@ fun DualSubtitleOverlay(
         }
     }
 }
+
+fun profileAvatarColor(profile: UserProfile): Color =
+    if (profile.avatarHue == 357 || (profile.id == "main" && profile.avatarHue == 38)) {
+        ZenflixColors.Primary
+    } else {
+        Color.hsl(profile.avatarHue.toFloat(), 0.6f, 0.45f)
+    }
 
 fun formatDurationMinutes(minutes: Int): String {
     if (minutes <= 0) return ""

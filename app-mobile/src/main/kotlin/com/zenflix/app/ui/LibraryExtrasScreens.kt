@@ -71,6 +71,7 @@ import com.zenflix.core.ui.components.ListRowsSkeleton
 import com.zenflix.core.ui.components.PosterCard
 import com.zenflix.core.ui.components.ZenflixFilterPill
 import com.zenflix.core.ui.components.ZenflixSegmentedTabs
+import com.zenflix.core.ui.components.profileAvatarColor
 import com.zenflix.core.ui.components.zenflixGlass
 import com.zenflix.core.ui.icons.ZenflixIcons
 import com.zenflix.core.ui.theme.LocalBottomOverlayPadding
@@ -170,7 +171,7 @@ fun MobileLibraryScreen(
                         modifier = Modifier
                             .size(22.dp)
                             .clip(CircleShape)
-                            .background(Color.hsl(state.activeProfile.avatarHue.toFloat(), 0.6f, 0.45f)),
+                            .background(profileAvatarColor(state.activeProfile)),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(state.activeProfile.name.take(1).uppercase(), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)

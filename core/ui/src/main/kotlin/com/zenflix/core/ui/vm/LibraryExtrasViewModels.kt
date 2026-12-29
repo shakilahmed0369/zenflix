@@ -35,7 +35,7 @@ import javax.inject.Inject
 
 data class LibraryUiState(
     val profiles: List<UserProfile> = emptyList(),
-    val activeProfile: UserProfile = UserProfile("main", "Me", 38),
+    val activeProfile: UserProfile = UserProfile("main", "Me", 357),
     val libraryItems: List<LibraryEntry> = emptyList(),
     val customLists: List<CustomList> = emptyList(),
     val history: List<WatchHistoryEntry> = emptyList(),

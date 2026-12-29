@@ -83,6 +83,7 @@ import com.zenflix.core.ui.components.PosterCard
 import com.zenflix.core.ui.components.PosterGridSkeleton
 import com.zenflix.core.ui.components.ZenflixFilterPill
 import com.zenflix.core.ui.components.formatDurationMinutes
+import com.zenflix.core.ui.components.profileAvatarColor
 import com.zenflix.core.ui.components.zenflixGlass
 import com.zenflix.core.ui.icons.ZenflixIcons
 import com.zenflix.core.ui.theme.LocalBottomOverlayPadding
@@ -179,20 +180,24 @@ fun MobileHomeScreen(
                     IconButton(onClick = onOpenSearch) {
                         Icon(ZenflixIcons.Search, contentDescription = "Search", tint = ZenflixColors.OnSurface)
                     }
-                    Surface(
-                        color = Color.hsl(state.activeProfile.avatarHue.toFloat(), 0.6f, 0.45f),
-                        shape = CircleShape,
+                    Box(
                         modifier = Modifier
                             .size(34.dp)
-                            .clickable(onClick = onOpenProfiles)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text(
-                                text = state.activeProfile.name.take(1).uppercase(),
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold
+                            .zenflixGlass(
+                                shape = CircleShape,
+                                alpha = 0.96f,
+                                borderAlphaTop = 0.30f,
+                                borderAlphaBottom = 0.08f,
+                                baseColor = profileAvatarColor(state.activeProfile)
                             )
-                        }
+                            .clickable(onClick = onOpenProfiles),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = state.activeProfile.name.take(1).uppercase(),
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
             }

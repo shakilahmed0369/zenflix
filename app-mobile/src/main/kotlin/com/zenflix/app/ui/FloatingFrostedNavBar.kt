@@ -1,10 +1,5 @@
 package com.zenflix.app.ui
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -21,12 +16,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -101,21 +94,8 @@ fun FloatingFrostedNavBar(
         ) {
             tabs.forEach { tab ->
                 val selected = currentRoute == tab.route
-                val capsuleColor by animateColorAsState(
-                    targetValue = if (selected) Color.White.copy(alpha = 0.15f) else Color.Transparent,
-                    animationSpec = tween(110),
-                    label = "tabCapsule"
-                )
-                val contentColor by animateColorAsState(
-                    targetValue = if (selected) Color.White else ZenflixColors.OnSurfaceMuted,
-                    animationSpec = tween(110),
-                    label = "tabContent"
-                )
-                val iconScale by animateFloatAsState(
-                    targetValue = if (selected) 1.08f else 1f,
-                    animationSpec = spring(stiffness = Spring.StiffnessMedium),
-                    label = "tabIconScale"
-                )
+                val capsuleColor = if (selected) Color.White.copy(alpha = 0.15f) else Color.Transparent
+                val contentColor = if (selected) Color.White else ZenflixColors.OnSurfaceMuted
                 val interactionSource = remember { MutableInteractionSource() }
 
                 Box(
@@ -152,9 +132,7 @@ fun FloatingFrostedNavBar(
                         imageVector = if (selected) tab.selectedIcon else tab.icon,
                         contentDescription = tab.label,
                         tint = contentColor,
-                        modifier = Modifier
-                            .size(23.dp)
-                            .scale(iconScale)
+                        modifier = Modifier.size(23.dp)
                     )
                 }
             }

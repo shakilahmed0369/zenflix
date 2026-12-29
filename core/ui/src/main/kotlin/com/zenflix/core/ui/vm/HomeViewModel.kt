@@ -27,7 +27,7 @@ import javax.inject.Inject
 data class HomeUiState(
     val isLoading: Boolean = true,
     val error: String? = null,
-    val activeProfile: UserProfile = UserProfile("main", "Me", 38),
+    val activeProfile: UserProfile = UserProfile("main", "Me", 357),
     val isLiteMode: Boolean = false,
     val heroItems: List<TitleCard> = emptyList(),
     val continueWatching: List<WatchProgress> = emptyList(),

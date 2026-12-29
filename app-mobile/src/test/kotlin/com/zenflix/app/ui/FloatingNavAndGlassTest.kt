@@ -19,6 +19,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.zenflix.core.model.ImageAsset
 import com.zenflix.core.model.TitleCard
+import com.zenflix.core.model.UserProfile
 import com.zenflix.core.ui.components.BadgePill
 import com.zenflix.core.ui.components.HomeSkeleton
 import com.zenflix.core.ui.components.ListRowsSkeleton
@@ -26,8 +27,10 @@ import com.zenflix.core.ui.components.PosterCard
 import com.zenflix.core.ui.components.PosterGridSkeleton
 import com.zenflix.core.ui.components.ZenflixFilterPill
 import com.zenflix.core.ui.components.ZenflixSegmentedTabs
+import com.zenflix.core.ui.components.profileAvatarColor
 import com.zenflix.core.ui.components.zenflixGlass
 import com.zenflix.core.ui.icons.ZenflixIcons
+import com.zenflix.core.ui.theme.ZenflixColors
 import com.zenflix.core.ui.theme.ZenflixTheme
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
@@ -162,5 +165,11 @@ class FloatingNavAndGlassTest {
 
         composeRule.onNodeWithText("Schedule").performClick()
         assertEquals(1, selectedTab)
+    }
+
+    @Test
+    fun defaultProfileAvatarUsesAppRedColor() {
+        assertEquals(ZenflixColors.Primary, profileAvatarColor(UserProfile("main", "Me", 357)))
+        assertEquals(ZenflixColors.Primary, profileAvatarColor(UserProfile("main", "Me", 38)))
     }
 }
