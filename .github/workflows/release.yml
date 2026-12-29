@@ -45,13 +45,31 @@ jobs:
             VCODE="${{ inputs.version_code }}"
           else
             VNAME="${GITHUB_REF_NAME#v}"
-            VCODE=$(grep '^VERSION_CODE=' version.properties | cut -d'=' -f2)
+            VCODE=$(tr -d '\r' < version.properties | sed 's/^\xef\xbb\xbf//' | grep '^VERSION_CODE=' | cut -d'=' -f2)
+          fi
+          if [ -z "$VNAME" ] || [ -z "$VCODE" ]; then
+            echo "Failed to resolve version name ('$VNAME') or version code ('$VCODE')."
+            exit 1
           fi
           echo "vname=$VNAME" >> "$GITHUB_OUTPUT"
           echo "vcode=$VCODE" >> "$GITHUB_OUTPUT"
           echo "tag=v$VNAME" >> "$GITHUB_OUTPUT"
 
+      - name: Check if release is already published
+        id: rel
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ steps.ver.outputs.tag }}"
+          if gh release view "$TAG" --json assets --jq '[.assets[].name | select(endswith(".apk"))] | length' 2>/dev/null | grep -qx '8'; then
+            echo "Release $TAG already exists with all 8 APKs; running tests only."
+            echo "already_published=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "already_published=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Decode release signing keystore
+        if: steps.rel.outputs.already_published != 'true'
         env:
           KEYSTORE_B64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
           STORE_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -74,6 +92,7 @@ jobs:
         run: ./gradlew :core:network:testDebugUnitTest :core:ui:testDebugUnitTest :core:player:testDebugUnitTest :app-tv:testDebugUnitTest --no-daemon
 
       - name: Build signed release APKs
+        if: steps.rel.outputs.already_published != 'true'
         run: |
           ./gradlew :app-mobile:assembleRelease :app-tv:assembleRelease \
             -PVERSION_NAME=${{ steps.ver.outputs.vname }} \
@@ -81,6 +100,7 @@ jobs:
             --no-daemon
 
       - name: Publish GitHub Release
+        if: steps.rel.outputs.already_published != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -89,5 +109,4 @@ jobs:
             app-mobile/build/outputs/apk/release/*.apk \
             app-tv/build/outputs/apk/release/*.apk \
             --title "Zenflix $TAG" \
-            --notes "${{ inputs.release_notes || 'Signed release for Zenflix Mobile and Android TV.' }}" \
-            --clobber
+            --notes "${{ inputs.release_notes || 'Signed release for Zenflix Mobile and Android TV.' }}"

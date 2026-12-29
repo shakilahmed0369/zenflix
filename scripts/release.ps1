@@ -9,6 +9,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 $RepoRoot = Split-Path -Parent $PSScriptRoot
+$Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 Set-Location $RepoRoot
 
 function Read-PropertiesFile([string]$Path) {
@@ -75,11 +76,12 @@ if ($DryRun) {
     exit 0
 }
 
-# 1. Write bumped version.properties
-@(
-    "VERSION_CODE=$newCode"
-    "VERSION_NAME=$newName"
-) | Set-Content -Path $versionPropsPath -Encoding UTF8
+# 1. Write bumped version.properties (UTF-8 without BOM + LF so Linux CI grep works)
+[System.IO.File]::WriteAllText(
+    $versionPropsPath,
+    "VERSION_CODE=$newCode`nVERSION_NAME=$newName`n",
+    $Utf8NoBom
+)
 
 # 2. Run unit & TV UI tests
 if (-not $SkipTests) {
@@ -145,7 +147,8 @@ $manifest = [ordered]@{
     assets         = $assetEntries
 }
 $updateJsonPath = Join-Path $RepoRoot "docs/update.json"
-($manifest | ConvertTo-Json -Depth 4) | Set-Content -Path $updateJsonPath -Encoding UTF8
+$manifestJson = ($manifest | ConvertTo-Json -Depth 4).Replace("`r`n", "`n") + "`n"
+[System.IO.File]::WriteAllText($updateJsonPath, $manifestJson, $Utf8NoBom)
 
 # 5. Refresh docs/index.html version tags, sizes, and SHA-256 previews
 $indexPath = Join-Path $RepoRoot "docs/index.html"
@@ -183,7 +186,7 @@ git push origin $tagName
 if ($LASTEXITCODE -ne 0) { throw "Git push tag failed." }
 
 $shaFile = Join-Path $env:TEMP "zenflix-$tagName-SHA256SUMS.txt"
-$shaLines | Set-Content -Path $shaFile -Encoding UTF8
+[System.IO.File]::WriteAllText($shaFile, ($shaLines -join "`n") + "`n", $Utf8NoBom)
 
 & gh release create $tagName @uploadPaths $shaFile --title "Zenflix $tagName" --notes $notesText
 if ($LASTEXITCODE -ne 0) { throw "gh release create failed." }

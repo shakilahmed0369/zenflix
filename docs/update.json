@@ -1,4 +1,4 @@
-﻿{
+{
     "versionTag":  "v1.0.2",
     "versionName":  "1.0.2",
     "releaseNotes":  "Fix mobile Home tab navigation, add VidSrc embed playback updates, and preserve playback position when switching sources.",
