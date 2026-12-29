@@ -238,13 +238,13 @@ fun MobilePlayerScreen(
 
             AndroidView(
                 factory = { ctx ->
-                    EmbedWebViewFactory.createEmbedPlayerView(ctx, activeSource.url) { m3u8 ->
-                        vm.promoteSniffedStream(m3u8)
+                    EmbedWebViewFactory.createEmbedPlayerView(ctx, activeSource.url) { url, referer, isHls ->
+                        vm.promoteSniffedStream(url, referer, isHls)
                     }
                 },
                 update = { webView ->
                     if (webView.url != activeSource.url) {
-                        webView.loadUrl(activeSource.url, mapOf("Referer" to "https://embed.beamcube.top/"))
+                        webView.loadUrl(activeSource.url, EmbedWebViewFactory.requestHeadersFor(activeSource.url))
                     }
                 },
                 onRelease = { webView ->

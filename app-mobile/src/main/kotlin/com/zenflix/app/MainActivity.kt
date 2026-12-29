@@ -106,6 +106,25 @@ class MainActivity : ComponentActivity() {
                 )
                 val showBottomBar = tabs.any { it.route == currentRoute }
 
+                fun navigateToTab(route: String) {
+                    if (currentRoute == route) return
+                    val startDestination = navController.graph.findStartDestination()
+                    if (route == startDestination.route) {
+                        if (!navController.popBackStack(startDestination.id, inclusive = false, saveState = true)) {
+                            navController.navigate(route) {
+                                popUpTo(startDestination.id) { inclusive = true }
+                                launchSingleTop = true
+                            }
+                        }
+                    } else {
+                        navController.navigate(route) {
+                            popUpTo(startDestination.id) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    }
+                }
+
                 Scaffold(
                     containerColor = ZenflixColors.Background,
                     bottomBar = {
@@ -114,13 +133,7 @@ class MainActivity : ComponentActivity() {
                                 tabs.forEach { tab ->
                                     NavigationBarItem(
                                         selected = currentRoute == tab.route,
-                                        onClick = {
-                                            navController.navigate(tab.route) {
-                                                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                                                launchSingleTop = true
-                                                restoreState = true
-                                            }
-                                        },
+                                        onClick = { navigateToTab(tab.route) },
                                         icon = { Icon(tab.icon, contentDescription = tab.label) },
                                         label = { Text(tab.label) }
                                     )
@@ -145,8 +158,8 @@ class MainActivity : ComponentActivity() {
                                 onOpenBrowseCategory = { type, cat, genre ->
                                     navController.navigate("browse?type=$type&cat=$cat&genre=$genre")
                                 },
-                                onOpenProfiles = { navController.navigate("library") },
-                                onOpenSearch = { navController.navigate("search") },
+                                onOpenProfiles = { navigateToTab("library") },
+                                onOpenSearch = { navigateToTab("search") },
                                 availableUpdate = updateState.latestInfo,
                                 onOpenUpdate = updateVm::openAvailableUpdateDialog
                             )

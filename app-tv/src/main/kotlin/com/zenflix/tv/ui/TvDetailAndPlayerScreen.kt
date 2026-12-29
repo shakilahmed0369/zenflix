@@ -399,13 +399,13 @@ fun TvPlayerScreen(
                 }
                 AndroidView(
                     factory = { ctx ->
-                        EmbedWebViewFactory.createEmbedPlayerView(ctx, source.url) { m3u8 ->
-                            vm.promoteSniffedStream(m3u8)
+                        EmbedWebViewFactory.createEmbedPlayerView(ctx, source.url) { url, referer, isHls ->
+                            vm.promoteSniffedStream(url, referer, isHls)
                         }
                     },
                     update = { webView ->
                         if (webView.url != source.url) {
-                            webView.loadUrl(source.url, mapOf("Referer" to "https://embed.beamcube.top/"))
+                            webView.loadUrl(source.url, EmbedWebViewFactory.requestHeadersFor(source.url))
                         }
                     },
                     onRelease = { webView ->

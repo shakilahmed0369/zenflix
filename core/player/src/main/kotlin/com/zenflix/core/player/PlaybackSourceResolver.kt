@@ -4,6 +4,7 @@ import com.zenflix.core.database.DownloadDao
 import com.zenflix.core.model.SkipSegment
 import com.zenflix.core.model.SubtitleTrackDto
 import com.zenflix.core.network.BeamcubeApiClient
+import com.zenflix.core.network.VidSrcApiClient
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import java.io.File
@@ -25,8 +26,15 @@ data class ResolvedPlayableSource(
     val mirrorHosts: List<String> = emptyList(),
     val lang: String? = null, // e.g., "sub", "dub", "multi"
     val qualityLabel: String = "",
-    val isRecommended: Boolean = false
-)
+    val isRecommended: Boolean = false,
+    val requestReferer: String? = null,
+    val propagateStreamToken: Boolean = false,
+    val mimeType: String? = null
+) {
+    companion object {
+        const val MIME_TYPE_HLS = "application/x-mpegURL"
+    }
+}
 
 data class PlaybackBundle(
     val titleId: String,
@@ -40,6 +48,7 @@ data class PlaybackBundle(
 @Singleton
 class PlaybackSourceResolver @Inject constructor(
     private val beamcubeApi: BeamcubeApiClient,
+    private val vidSrcApi: VidSrcApiClient,
     private val downloadDao: DownloadDao
 ) {
     suspend fun resolve(
@@ -47,7 +56,8 @@ class PlaybackSourceResolver @Inject constructor(
         season: Int?,
         episode: Int?,
         preferDubForAnime: Boolean = false,
-        preferredSubLang: String = "en"
+        preferredSubLang: String = "en",
+        isSeries: Boolean = false
     ): PlaybackBundle = coroutineScope {
         val epKey = if (season != null && episode != null) "s${season}e${episode}" else "m"
 
@@ -65,6 +75,20 @@ class PlaybackSourceResolver @Inject constructor(
                 runCatching { beamcubeApi.getSkips(titleId, season, episode).skip }.getOrDefault(emptyList())
             } else {
                 emptyList()
+            }
+        }
+        val vidSrcDeferred = async {
+            if (!VidSrcApiClient.supportsId(titleId)) {
+                null
+            } else {
+                runCatching {
+                    when {
+                        season != null && episode != null ->
+                            vidSrcApi.getEpisodeInfo(titleId, season, episode)
+                        isSeries -> vidSrcApi.getTvShowInfo(titleId)
+                        else -> vidSrcApi.getMovieInfo(titleId)
+                    }
+                }.getOrNull()
             }
         }
 
@@ -126,6 +150,38 @@ class PlaybackSourceResolver @Inject constructor(
                     )
                 )
             }
+        }
+
+        // Tier 3: VidSrc embed player (IMDB / TMDB backed; 404 from /info means unavailable)
+        val vidSrcInfo = vidSrcDeferred.await()
+        if (vidSrcInfo != null) {
+            val isTv = (season != null && episode != null) || isSeries
+            val embedUrl = if (isTv) {
+                vidSrcApi.buildTvEmbedUrl(
+                    id = titleId,
+                    season = season,
+                    episode = episode,
+                    autoNext = true,
+                    defaultSubtitleLang = preferredSubLang
+                )
+            } else {
+                vidSrcApi.buildMovieEmbedUrl(
+                    id = titleId,
+                    defaultSubtitleLang = preferredSubLang
+                )
+            }
+            sources.add(
+                ResolvedPlayableSource(
+                    id = "vidsrc",
+                    label = "VidSrc",
+                    kind = SourceKind.EMBED_WEB,
+                    url = embedUrl,
+                    qualityLabel = vidSrcInfo.quality?.takeIf { it.isNotBlank() } ?: "Web",
+                    isRecommended = offlinePath == null &&
+                        playResp?.sources.isNullOrEmpty() &&
+                        serversResp?.sources.isNullOrEmpty()
+                )
+            )
         }
 
         // Pick best default source (Offline -> Native HLS -> Anime/External Embed)

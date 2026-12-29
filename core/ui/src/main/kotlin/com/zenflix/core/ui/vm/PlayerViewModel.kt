@@ -193,7 +193,8 @@ class PlayerViewModel @Inject constructor(
                     season = season,
                     episode = episode,
                     preferDubForAnime = settings.preferDubForAnime,
-                    preferredSubLang = showPref?.preferredSubLang ?: settings.defaultSubLang
+                    preferredSubLang = showPref?.preferredSubLang ?: settings.defaultSubLang,
+                    isSeries = tData?.row?.isSeries == true
                 )
             }.onSuccess { bundle ->
                 currentSkips = bundle.skips
@@ -241,9 +242,14 @@ class PlayerViewModel @Inject constructor(
     }
 
     fun selectSource(source: ResolvedPlayableSource) {
+        applySourceSelection(source, preferredLabel = source.label)
+    }
+
+    private fun applySourceSelection(source: ResolvedPlayableSource, preferredLabel: String) {
         val resumePos = playerController.state.value.positionMs
         activeSourceState.value = source
         if (source.kind == SourceKind.EMBED_WEB) {
+            playerController.clearMediaSession()
             playerController.pause()
         } else {
             viewModelScope.launch {
@@ -257,28 +263,33 @@ class PlayerViewModel @Inject constructor(
                 )
             }
         }
-        saveShowPref { it.copy(preferredServerName = source.label) }
+        saveShowPref { it.copy(preferredServerName = preferredLabel) }
     }
 
-    fun promoteSniffedStream(m3u8Url: String) {
+    fun promoteSniffedStream(url: String, referer: String? = null, isHls: Boolean = true) {
         val current = activeSourceState.value
         if (current?.kind != SourceKind.EMBED_WEB) return
-        val existing = sourcesState.value.firstOrNull { it.url == m3u8Url && it.kind == SourceKind.NATIVE_HLS }
+        val existing = sourcesState.value.firstOrNull { it.url == url && it.kind == SourceKind.NATIVE_HLS }
         if (existing != null) {
-            selectSource(existing)
+            applySourceSelection(existing, preferredLabel = current.label)
             return
         }
         val nativeSource = ResolvedPlayableSource(
             id = "sniffed_${System.currentTimeMillis()}",
             label = "${current.label} (Native)",
             kind = SourceKind.NATIVE_HLS,
-            url = m3u8Url,
+            url = url,
             lang = current.lang,
-            qualityLabel = "HD"
+            qualityLabel = current.qualityLabel.ifBlank { "HD" },
+            requestReferer = referer,
+            propagateStreamToken = referer != null,
+            mimeType = if (isHls) ResolvedPlayableSource.MIME_TYPE_HLS else null
         )
         sourcesState.value = listOf(nativeSource) + sourcesState.value
-        // Automatically switch out of WebView to pure ad-free native Media3 playback
-        selectSource(nativeSource)
+        // Automatically switch out of WebView to pure ad-free native Media3 playback.
+        // Keep the original source label as the show preference so the next episode
+        // still prefers the provider instead of an unsynthesized "(Native)" label.
+        applySourceSelection(nativeSource, preferredLabel = current.label)
     }
 
     fun selectPrimarySubtitle(track: SubtitleTrackDto?) {

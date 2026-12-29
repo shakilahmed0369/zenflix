@@ -1,6 +1,10 @@
 package com.zenflix.core.network.di
 
 import android.content.Context
+import com.zenflix.core.network.PlaybackRequestContext
+import com.zenflix.core.network.VidSrcApiClient
+import com.zenflix.core.network.WebViewCookieJar
+import com.zenflix.core.network.ZenflixHttpConfig
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -17,9 +21,6 @@ import javax.inject.Singleton
 @Module
 @InstallIn(SingletonComponent::class)
 object NetworkModule {
-
-    private const val USER_AGENT =
-        "Mozilla/5.0 (Linux; Android 14; Zenflix) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
 
     @Provides
     @Singleton
@@ -38,17 +39,25 @@ object NetworkModule {
 
         val headerInterceptor = Interceptor { chain ->
             val original = chain.request()
+            val host = original.url.host.lowercase()
+            val session = PlaybackRequestContext.current()
+            val isSessionHost = session != null && host.equals(session.host, ignoreCase = true)
+            val rewrittenUrl = PlaybackRequestContext.applyToken(original.url)
+
             val builder = original.newBuilder()
-                .header("User-Agent", USER_AGENT)
+                .url(rewrittenUrl)
+                .header("User-Agent", ZenflixHttpConfig.USER_AGENT)
                 .header("Accept-Language", "en-US,en;q=0.9")
 
             if (original.header("Referer") == null) {
-                val host = original.url.host
                 val referer = when {
+                    isSessionHost && session?.referer != null -> session.referer
                     host.contains("beamcube") || host.contains("starlantern") || host.contains("rentasolarpanel") ->
                         "https://embed.beamcube.top/"
                     host.contains("ani.pm") || host.contains("settlar") ->
                         "https://ani.pm/"
+                    VidSrcApiClient.isVidSrcHost(host) ->
+                        "https://vidsrc.sh/"
                     host.contains("github") -> null
                     else -> "https://fli.cx/"
                 }
@@ -61,6 +70,7 @@ object NetworkModule {
 
         return OkHttpClient.Builder()
             .cache(cache)
+            .cookieJar(WebViewCookieJar())
             .addInterceptor(headerInterceptor)
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(25, TimeUnit.SECONDS)

@@ -26,6 +26,7 @@ import com.zenflix.core.database.DeviceProfiler
 import com.zenflix.core.model.AspectMode
 import com.zenflix.core.model.SkipSegment
 import com.zenflix.core.model.SubtitleTrackDto
+import com.zenflix.core.network.PlaybackRequestContext
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -211,6 +212,15 @@ class ZenflixPlayerController @Inject constructor(
         this.currentMirrorHosts = source.mirrorHosts
         this.currentMirrorIdx = 0
         this.currentSourceUrl = source.url
+        if (source.requestReferer != null) {
+            PlaybackRequestContext.activate(
+                url = source.url,
+                referer = source.requestReferer,
+                propagateToken = source.propagateStreamToken
+            )
+        } else {
+            PlaybackRequestContext.clear()
+        }
         this.skips = skips
         this.autoSkipIntro = autoSkipIntro
         this.autoSkipCredits = autoSkipCredits
@@ -219,7 +229,10 @@ class ZenflixPlayerController @Inject constructor(
         val player = getOrCreatePlayer()
         _state.update { it.copy(isBuffering = true, isEnded = false, errorMessage = null) }
 
-        val mediaItem = MediaItem.fromUri(source.url)
+        val mediaItem = MediaItem.Builder()
+            .setUri(source.url)
+            .apply { source.mimeType?.let { setMimeType(it) } }
+            .build()
         player.setMediaItem(mediaItem, resumePositionMs.coerceAtLeast(0L))
         player.prepare()
         player.playWhenReady = true
@@ -340,7 +353,12 @@ class ZenflixPlayerController @Inject constructor(
         exoPlayer?.pause()
     }
 
+    fun clearMediaSession() {
+        PlaybackRequestContext.clear()
+    }
+
     fun release() {
+        PlaybackRequestContext.clear()
         tickerJob?.cancel()
         tickerJob = null
         exoPlayer?.release()

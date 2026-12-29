@@ -15,7 +15,12 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import com.zenflix.core.network.VidSrcApiClient
+import com.zenflix.core.network.ZenflixHttpConfig
 import java.io.ByteArrayInputStream
+import java.util.Collections
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 object EmbedWebViewFactory {
 
@@ -29,6 +34,15 @@ object EmbedWebViewFactory {
         "cinesrc.st",
         "starlantern.top",
         "rentasolarpanel.top"
+    ) + VidSrcApiClient.VID_SRC_DOMAINS
+
+    // Trusted CDN/font/script/image hosts used by the embed players themselves.
+    private val allowedAssetDomains = setOf(
+        "jsdelivr.net",
+        "jquery.com",
+        "gstatic.com",
+        "googleapis.com",
+        "image.tmdb.org"
     )
 
     private val knownAdOrScamHosts = setOf(
@@ -37,17 +51,55 @@ object EmbedWebViewFactory {
         "adsterra.com", "exoclick.com", "juicyads.net", "trafficjunky.net",
         "cloudflareinsights.com", "mc.yandex.ru", "histats.com", "onclicka.com",
         "monetag.com", "acscdn.com", "profiton.net", "profitablecpmrate.com",
-        "realsrv.com", "tsyndicate.com", "chaturbate.com", "pushance.com"
+        "realsrv.com", "tsyndicate.com", "chaturbate.com", "pushance.com",
+        "valvaunlimb.click"
     )
 
     private fun emptyWebResponse(): WebResourceResponse =
         WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
 
-    private fun isAllowedPlayerHost(host: String): Boolean =
-        allowedPlayerDomains.any { host == it || host.endsWith(".$it") }
+    private fun emptyScriptResponse(): WebResourceResponse =
+        WebResourceResponse(
+            "application/javascript",
+            "utf-8",
+            200,
+            "OK",
+            emptyMap(),
+            ByteArrayInputStream(ByteArray(0))
+        )
 
-    private fun isMediaOrSubtitleAsset(urlPath: String): Boolean {
-        val lower = urlPath.lowercase()
+    private fun hostMatches(host: String, domain: String): Boolean =
+        host == domain || host.endsWith(".$domain")
+
+    private fun isAllowedPlayerHost(host: String): Boolean =
+        allowedPlayerDomains.any { hostMatches(host, it) }
+
+    private fun isAllowedAssetHost(host: String): Boolean =
+        allowedAssetDomains.any { hostMatches(host, it) }
+
+    private fun isBlockedHost(host: String): Boolean =
+        knownAdOrScamHosts.any { hostMatches(host, it) }
+
+    private fun isVidSrcHost(host: String): Boolean =
+        VidSrcApiClient.isVidSrcHost(host)
+
+    fun isVidSrcUrl(url: String): Boolean {
+        val host = runCatching { Uri.parse(url).host }.getOrNull()?.lowercase().orEmpty()
+        return host.isNotEmpty() && isVidSrcHost(host)
+    }
+
+    fun requestHeadersFor(embedUrl: String): Map<String, String> {
+        val host = runCatching { Uri.parse(embedUrl).host }.getOrNull()?.lowercase().orEmpty()
+        val referer = if (host.isNotEmpty() && isVidSrcHost(host)) {
+            "https://$host/"
+        } else {
+            "https://embed.beamcube.top/"
+        }
+        return mapOf("Referer" to referer)
+    }
+
+    private fun isMediaOrSubtitleAsset(input: String): Boolean {
+        val lower = input.lowercase()
         return lower.endsWith(".m3u8") ||
             lower.endsWith(".ts") ||
             lower.endsWith(".m4s") ||
@@ -55,6 +107,7 @@ object EmbedWebViewFactory {
             lower.endsWith(".webm") ||
             lower.endsWith(".vtt") ||
             lower.endsWith(".srt") ||
+            lower.endsWith(".ass") ||
             lower.endsWith(".key") ||
             lower.endsWith(".woff2") ||
             lower.contains(".m3u8?") ||
@@ -63,12 +116,84 @@ object EmbedWebViewFactory {
             lower.contains(".m4s?")
     }
 
+    private fun isScriptPath(path: String): Boolean {
+        val lower = path.lowercase()
+        return lower.endsWith(".js") || lower.endsWith(".mjs")
+    }
+
+    private fun isVidSrcBlockedScript(path: String): Boolean {
+        val lower = path.lowercase()
+        if (lower.contains("disable-devtool")) return true
+        if (lower.contains("wvdetect")) return true
+        if (lower.endsWith("/assets/adcheck.js") || lower.endsWith("/assets/sbx.js")) return true
+        // Root-level random-named scripts on VidSrc/player hosts are ad injectors.
+        val trimmed = lower.removePrefix("/")
+        if (isScriptPath(lower) && !trimmed.contains('/')) return true
+        return false
+    }
+
+    /** Embed documents loaded by the VidSrc wrapper/player (not arbitrary paths). */
+    private fun isVidSrcEmbedDocument(path: String): Boolean {
+        val p = path.lowercase()
+        return p.startsWith("/embed/movie/") ||
+            p.startsWith("/embed/tv/") ||
+            p.startsWith("/embed/player/") ||
+            p.startsWith("/embed/iframe_player/")
+    }
+
+    /**
+     * VidSrc's rotating stream pool serves its JSON on /api.php and its
+     * per-host segment token on /generate.php. Both must carry a one-time
+     * api_token query parameter, so accepting them is narrow and safe.
+     */
+    private fun isVidSrcStreamApiRequest(path: String, query: String): Boolean {
+        val p = path.lowercase()
+        val endpoint = p.endsWith("/api.php") ||
+            p.endsWith("/generate.php") ||
+            p.endsWith("/generate_cast.php")
+        return endpoint && query.contains("api_token=", ignoreCase = true)
+    }
+
+    private fun isVidSrcPlaylistPath(path: String): Boolean {
+        val p = path.lowercase()
+        if (p.contains(".m3u8")) return true
+        return p.startsWith("/pl/") ||
+            p.startsWith("/pla/") ||
+            p.startsWith("/plp/") ||
+            p.startsWith("/plc/") ||
+            p.startsWith("/plac/") ||
+            p.startsWith("/pli/") ||
+            p.startsWith("/plai/")
+    }
+
+    private fun isSniffableVidSrcStream(uri: Uri, path: String): Boolean {
+        val lowerUrl = uri.toString().lowercase()
+        if (lowerUrl.contains("sample")) return false
+        val p = path.lowercase()
+        // /plp/ streams wrap each segment in a JPEG container with prepended
+        // photo bytes; only the page's JS strip loader can cut them off, so
+        // keep those streams in the WebView instead of promoting them.
+        if (p.startsWith("/plp/") || p.startsWith("/staticp/")) return false
+        if (isVidSrcPlaylistPath(p)) return true
+        if ((p.endsWith(".mp4") || p.endsWith(".webm")) && !isVidSrcHost(uri.host.orEmpty())) {
+            return true
+        }
+        return false
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     fun createEmbedPlayerView(
         context: Context,
         embedUrl: String,
-        onStreamSniffed: (String) -> Unit
+        onStreamSniffed: (url: String, referer: String?, isHls: Boolean) -> Unit
     ): WebView {
+        val embedHost = runCatching { Uri.parse(embedUrl).host }.getOrNull()?.lowercase().orEmpty()
+        val vidSrcMode = embedHost.isNotEmpty() && isVidSrcHost(embedHost)
+        val trustedPlayerHosts = Collections.synchronizedSet(mutableSetOf<String>())
+        val trustedDataHosts = Collections.synchronizedSet(mutableSetOf<String>())
+        val activeVidSrcReferer = AtomicReference(if (vidSrcMode) "https://$embedHost/" else null)
+        val sniffedOnce = AtomicBoolean(false)
+
         return WebView(context).apply {
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -92,6 +217,11 @@ object EmbedWebViewFactory {
                 setGeolocationEnabled(false)
                 useWideViewPort = true
                 loadWithOverviewMode = true
+                if (vidSrcMode) {
+                    // Match OkHttp's User-Agent so promoted streams keep any
+                    // Cloudflare session issued to the WebView.
+                    userAgentString = ZenflixHttpConfig.USER_AGENT
+                }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     safeBrowsingEnabled = true
                 }
@@ -139,34 +269,100 @@ object EmbedWebViewFactory {
 
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-                    val uri = request?.url ?: return true
+                    val req = request ?: return true
+                    val uri = req.url
                     val scheme = uri.scheme?.lowercase().orEmpty()
                     if (scheme != "https") return true
                     val host = uri.host?.lowercase().orEmpty()
+                    if (isBlockedHost(host)) return true
+                    if (isAllowedPlayerHost(host) || trustedPlayerHosts.contains(host)) return false
+                    if (vidSrcMode && !req.isForMainFrame && isVidSrcEmbedDocument(uri.path.orEmpty())) {
+                        trustedPlayerHosts.add(host)
+                        if (!isVidSrcHost(host)) activeVidSrcReferer.set("https://$host/")
+                        return false
+                    }
                     // Strict allowlist: never allow top-level navigation to unknown/ad/phishing domains
-                    return !isAllowedPlayerHost(host)
+                    return true
                 }
 
                 override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
-                    val uri = request?.url ?: return emptyWebResponse()
+                    val req = request ?: return emptyWebResponse()
+                    val uri = req.url
                     val scheme = uri.scheme?.lowercase().orEmpty()
                     if (scheme != "https" && scheme != "http" && scheme != "blob" && scheme != "data") {
                         return emptyWebResponse()
                     }
+                    if (scheme == "blob" || scheme == "data") {
+                        return null
+                    }
                     val host = uri.host?.lowercase().orEmpty()
-                    if (knownAdOrScamHosts.any { host == it || host.endsWith(".$it") }) {
+                    if (isBlockedHost(host)) {
                         return emptyWebResponse()
                     }
 
+                    val path = uri.path.orEmpty()
                     val urlStr = uri.toString()
+
+                    if (vidSrcMode) {
+                        if (isVidSrcBlockedScript(path)) {
+                            return emptyScriptResponse()
+                        }
+                        if (path.contains("beacon", ignoreCase = true)) {
+                            return emptyWebResponse()
+                        }
+
+                        val trustedPlayer = isVidSrcHost(host) || trustedPlayerHosts.contains(host)
+                        val trustedData = trustedDataHosts.contains(host)
+                        val script = isScriptPath(path)
+
+                        // VidSrc pool API + per-host token endpoint (narrow allow).
+                        if (isVidSrcStreamApiRequest(path, uri.query.orEmpty())) {
+                            trustedDataHosts.add(host)
+                            return null
+                        }
+
+                        // Stream manifests/segments and caption files (any host).
+                        val playlistPath = isVidSrcPlaylistPath(path)
+                        val mediaAsset = isMediaOrSubtitleAsset(urlStr) || isMediaOrSubtitleAsset(path) || playlistPath
+                        val sniffable = isSniffableVidSrcStream(uri, path)
+                        if (mediaAsset || sniffable) {
+                            if (sniffable && sniffedOnce.compareAndSet(false, true)) {
+                                val referer = activeVidSrcReferer.get()
+                                val isHls = playlistPath || urlStr.contains(".m3u8", ignoreCase = true)
+                                post { onStreamSniffed(urlStr, referer, isHls) }
+                            }
+                            return null
+                        }
+
+                        if (trustedPlayer) {
+                            return null
+                        }
+                        if (trustedData) {
+                            return if (script) emptyScriptResponse() else null
+                        }
+                        if (script) {
+                            return if (isAllowedAssetHost(host)) null else emptyScriptResponse()
+                        }
+                        if (isVidSrcEmbedDocument(path)) {
+                            // The VidSrc wrapper loads its rotating player host inside an iframe.
+                            trustedPlayerHosts.add(host)
+                            if (!isVidSrcHost(host)) activeVidSrcReferer.set("https://$host/")
+                            return null
+                        }
+                        if (isAllowedAssetHost(host)) {
+                            return null
+                        }
+                        return emptyWebResponse()
+                    }
+
                     if ((urlStr.contains(".m3u8", ignoreCase = true) || urlStr.contains("/master.m3u8", ignoreCase = true)) &&
-                        !urlStr.contains("sample", ignoreCase = true)
+                        !urlStr.contains("sample", ignoreCase = true) &&
+                        sniffedOnce.compareAndSet(false, true)
                     ) {
-                        post { onStreamSniffed(urlStr) }
+                        post { onStreamSniffed(urlStr, null, true) }
                     }
 
                     // Strict sub-resource filtering: only allow verified player domains OR direct video/caption streams
-                    val path = uri.path.orEmpty()
                     val allowed = isAllowedPlayerHost(host) || isMediaOrSubtitleAsset(urlStr) || isMediaOrSubtitleAsset(path)
                     if (!allowed) {
                         return emptyWebResponse()
@@ -177,11 +373,17 @@ object EmbedWebViewFactory {
                 override fun onPageFinished(view: WebView?, url: String?) {
                     super.onPageFinished(view, url)
                     // Neutralize popup openers and auto-dismiss non-player domain/promo modals
+                    val hideVidSrcBar = if (vidSrcMode) {
+                        "var vbar = document.getElementById('vs-bar'); if (vbar) vbar.style.display = 'none';"
+                    } else {
+                        ""
+                    }
                     view?.evaluateJavascript(
                         """
                         (function() {
                             try {
                                 window.open = function() { return null; };
+                                $hideVidSrcBar
                                 if (window.__zfCleanTimer) { clearInterval(window.__zfCleanTimer); }
                                 var clean = function() {
                                     var els = document.querySelectorAll('[role="dialog"], .modal, [class*="popup"], [class*="overlay"], [id*="ad"]');
@@ -202,7 +404,7 @@ object EmbedWebViewFactory {
                 }
             }
 
-            loadUrl(embedUrl, mapOf("Referer" to "https://embed.beamcube.top/"))
+            loadUrl(embedUrl, requestHeadersFor(embedUrl))
         }
     }
 }
