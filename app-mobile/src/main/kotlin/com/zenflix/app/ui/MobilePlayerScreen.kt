@@ -37,25 +37,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.AspectRatio
-import androidx.compose.material.icons.filled.BookmarkAdd
-import androidx.compose.material.icons.filled.Brightness6
-import androidx.compose.material.icons.filled.Dns
-import androidx.compose.material.icons.filled.FastForward
-import androidx.compose.material.icons.filled.FastRewind
-import androidx.compose.material.icons.filled.HighQuality
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.LockOpen
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PictureInPictureAlt
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material.icons.filled.Speed
-import androidx.compose.material.icons.filled.Subtitles
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -109,6 +90,7 @@ import com.zenflix.core.player.SourceKind
 import com.zenflix.core.ui.components.BadgePill
 import com.zenflix.core.ui.components.DualSubtitleOverlay
 import com.zenflix.core.ui.components.formatTimeMs
+import com.zenflix.core.ui.icons.ZenflixIcons
 import com.zenflix.core.ui.theme.ZenflixColors
 import com.zenflix.core.ui.vm.PlayerViewModel
 import kotlinx.coroutines.delay
@@ -292,7 +274,7 @@ fun MobilePlayerScreen(
                     onClick = onBack,
                     modifier = Modifier.background(Color.Black.copy(alpha = 0.6f), CircleShape)
                 ) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White)
+                    Icon(ZenflixIcons.ArrowBack, contentDescription = "Back", tint = Color.White)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { showServersSheet = true }) {
@@ -497,7 +479,7 @@ fun MobilePlayerScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Icon(Icons.Filled.FastForward, contentDescription = null, tint = ZenflixColors.Secondary, modifier = Modifier.size(16.dp))
+                        Icon(ZenflixIcons.FastForward, contentDescription = null, tint = ZenflixColors.Secondary, modifier = Modifier.size(16.dp))
                         Text("2.0x Speed", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     }
                 }
@@ -519,7 +501,7 @@ fun MobilePlayerScreen(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Icon(
-                            imageVector = if (isForward) Icons.Filled.FastForward else Icons.Filled.FastRewind,
+                            imageVector = if (isForward) ZenflixIcons.FastForward else ZenflixIcons.Rewind,
                             contentDescription = null,
                             tint = Color.White,
                             modifier = Modifier.size(28.dp)
@@ -572,7 +554,7 @@ fun MobilePlayerScreen(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Icon(
-                            imageVector = if (verticalHudIsBrightness) Icons.Filled.Brightness6 else Icons.AutoMirrored.Filled.VolumeUp,
+                            imageVector = if (verticalHudIsBrightness) ZenflixIcons.Brightness else ZenflixIcons.Volume,
                             contentDescription = null,
                             tint = Color.White,
                             modifier = Modifier.size(20.dp)
@@ -615,7 +597,7 @@ fun MobilePlayerScreen(
                             onClick = { isLocked = false },
                             modifier = Modifier.align(Alignment.TopStart).background(Color.Black.copy(alpha = 0.6f), CircleShape)
                         ) {
-                            Icon(Icons.Filled.Lock, contentDescription = "Unlock", tint = ZenflixColors.Secondary)
+                            Icon(ZenflixIcons.Lock, contentDescription = "Unlock", tint = ZenflixColors.Secondary)
                         }
                     }
                 } else {
@@ -633,7 +615,7 @@ fun MobilePlayerScreen(
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 IconButton(onClick = onBack) {
-                                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White)
+                                    Icon(ZenflixIcons.ArrowBack, contentDescription = "Back", tint = Color.White)
                                 }
                                 Column {
                                     val title = state.titleData?.row?.title ?: "Playing"
@@ -659,13 +641,13 @@ fun MobilePlayerScreen(
                                         vm.setAspectMode(next)
                                     }
                                 ) {
-                                    Icon(Icons.Filled.AspectRatio, contentDescription = "Aspect Ratio", tint = Color.White)
+                                    Icon(ZenflixIcons.AspectRatio, contentDescription = "Aspect Ratio", tint = Color.White)
                                 }
                                 IconButton(onClick = onEnterPip) {
-                                    Icon(Icons.Filled.PictureInPictureAlt, contentDescription = "PiP", tint = Color.White)
+                                    Icon(ZenflixIcons.PictureInPicture, contentDescription = "PiP", tint = Color.White)
                                 }
                                 IconButton(onClick = { isLocked = true }) {
-                                    Icon(Icons.Filled.LockOpen, contentDescription = "Lock", tint = Color.White)
+                                    Icon(ZenflixIcons.LockOpen, contentDescription = "Lock", tint = Color.White)
                                 }
                             }
                         }
@@ -677,21 +659,21 @@ fun MobilePlayerScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             IconButton(onClick = { vm.playerController.seekBy(-10_000L) }, modifier = Modifier.size(52.dp)) {
-                                Icon(Icons.Filled.FastRewind, contentDescription = "-10s", tint = Color.White, modifier = Modifier.size(36.dp))
+                                Icon(ZenflixIcons.Rewind, contentDescription = "-10s", tint = Color.White, modifier = Modifier.size(36.dp))
                             }
                             IconButton(
                                 onClick = { vm.playerController.togglePlayPause() },
                                 modifier = Modifier.size(64.dp).background(Color.White.copy(alpha = 0.2f), CircleShape)
                             ) {
                                 Icon(
-                                    imageVector = if (state.runtime.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                    imageVector = if (state.runtime.isPlaying) ZenflixIcons.Pause else ZenflixIcons.Play,
                                     contentDescription = "Play/Pause",
                                     tint = Color.White,
                                     modifier = Modifier.size(44.dp)
                                 )
                             }
                             IconButton(onClick = { vm.playerController.seekBy(10_000L) }, modifier = Modifier.size(52.dp)) {
-                                Icon(Icons.Filled.FastForward, contentDescription = "+10s", tint = Color.White, modifier = Modifier.size(36.dp))
+                                Icon(ZenflixIcons.FastForward, contentDescription = "+10s", tint = Color.White, modifier = Modifier.size(36.dp))
                             }
                         }
 
@@ -820,28 +802,28 @@ fun MobilePlayerScreen(
                                     horizontalArrangement = Arrangement.spacedBy(2.dp)
                                 ) {
                                     TextButton(onClick = { showQualitySheet = true }) {
-                                        Icon(Icons.Filled.HighQuality, contentDescription = null, modifier = Modifier.size(16.dp), tint = ZenflixColors.Secondary)
+                                        Icon(ZenflixIcons.HighDefinition, contentDescription = null, modifier = Modifier.size(16.dp), tint = ZenflixColors.Secondary)
                                         Spacer(Modifier.width(4.dp))
                                         Text(qualityBtnLabel, color = ZenflixColors.Secondary, fontSize = 12.sp)
                                     }
                                     TextButton(onClick = { showServersSheet = true }) {
-                                        Icon(Icons.Filled.Dns, contentDescription = null, modifier = Modifier.size(16.dp), tint = Color.White)
+                                        Icon(ZenflixIcons.Server, contentDescription = null, modifier = Modifier.size(16.dp), tint = Color.White)
                                         Spacer(Modifier.width(4.dp))
                                         Text("Sources", color = Color.White, fontSize = 12.sp)
                                     }
                                     TextButton(onClick = { showTracksSheet = true }) {
-                                        Icon(Icons.Filled.Subtitles, contentDescription = null, modifier = Modifier.size(16.dp), tint = Color.White)
+                                        Icon(ZenflixIcons.Subtitles, contentDescription = null, modifier = Modifier.size(16.dp), tint = Color.White)
                                         Spacer(Modifier.width(4.dp))
                                         Text("Audio & Subs", color = Color.White, fontSize = 12.sp)
                                     }
                                     TextButton(onClick = { showSettingsSheet = true }) {
-                                        Icon(Icons.Filled.Tune, contentDescription = null, modifier = Modifier.size(16.dp), tint = Color.White)
+                                        Icon(ZenflixIcons.Tune, contentDescription = null, modifier = Modifier.size(16.dp), tint = Color.White)
                                         Spacer(Modifier.width(4.dp))
                                         Text("${state.runtime.playbackSpeed}x", color = Color.White, fontSize = 12.sp)
                                     }
                                     if (state.nextEpisode != null) {
                                         TextButton(onClick = { vm.playNextEpisodeIfAvailable() }) {
-                                            Icon(Icons.Filled.SkipNext, contentDescription = null, modifier = Modifier.size(18.dp), tint = ZenflixColors.Secondary)
+                                            Icon(ZenflixIcons.SkipNext, contentDescription = null, modifier = Modifier.size(18.dp), tint = ZenflixColors.Secondary)
                                             Text("Next Ep", color = ZenflixColors.Secondary, fontSize = 12.sp)
                                         }
                                     }
@@ -1132,7 +1114,7 @@ fun MobilePlayerScreen(
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text("Bookmarks (${state.bookmarks.size})", color = ZenflixColors.Secondary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     TextButton(onClick = vm::addBookmarkHere) {
-                        Icon(Icons.Filled.BookmarkAdd, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(ZenflixIcons.BookmarkAdd, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
                         Text("Add Here")
                     }

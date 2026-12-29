@@ -15,8 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -42,6 +40,7 @@ import com.zenflix.core.model.CaptionStylePrefs
 import com.zenflix.core.model.TitleCard
 import com.zenflix.core.model.WatchProgress
 import com.zenflix.core.network.ImageUrlResolver
+import com.zenflix.core.ui.icons.ZenflixIcons
 import com.zenflix.core.ui.theme.LocalLiteMode
 import com.zenflix.core.ui.theme.ZenflixColors
 import com.zenflix.core.ui.theme.parseHexColorOrDefault
@@ -112,7 +111,7 @@ fun PosterCard(
                         .padding(horizontal = 5.dp, vertical = 2.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Star,
+                        imageVector = ZenflixIcons.Star,
                         contentDescription = null,
                         tint = ZenflixColors.Gold,
                         modifier = Modifier.size(11.dp)

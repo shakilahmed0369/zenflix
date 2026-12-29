@@ -26,15 +26,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Casino
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.DownloadDone
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -81,6 +72,7 @@ import com.zenflix.core.model.UserProfile
 import com.zenflix.core.network.ImageUrlResolver
 import com.zenflix.core.ui.components.BadgePill
 import com.zenflix.core.ui.components.PosterCard
+import com.zenflix.core.ui.icons.ZenflixIcons
 import com.zenflix.core.ui.theme.ZenflixColors
 import com.zenflix.core.ui.vm.AppUpdateUiState
 import com.zenflix.core.ui.vm.FranchisesViewModel
@@ -153,7 +145,7 @@ fun MobileLibraryScreen(
                             }
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.SystemUpdate,
+                                imageVector = ZenflixIcons.UpdateAvailable,
                                 contentDescription = "Update ${updateState.latestInfo?.versionTag} available",
                                 tint = ZenflixColors.Secondary
                             )
@@ -246,7 +238,7 @@ fun MobileLibraryScreen(
                 // Custom Lists
                 Column(Modifier.fillMaxSize().padding(16.dp)) {
                     Button(onClick = { showCreateListDialog = true }, modifier = Modifier.fillMaxWidth()) {
-                        Icon(Icons.Filled.Add, contentDescription = null)
+                        Icon(ZenflixIcons.Add, contentDescription = null)
                         Spacer(Modifier.width(6.dp))
                         Text("Create Custom List")
                     }
@@ -267,7 +259,7 @@ fun MobileLibraryScreen(
                                     Text("${list.itemIds.size} titles", color = ZenflixColors.OnSurfaceMuted, fontSize = 12.sp)
                                 }
                                 IconButton(onClick = { vm.deleteCustomList(list.id) }) {
-                                    Icon(Icons.Filled.Delete, contentDescription = "Delete", tint = ZenflixColors.OnSurfaceMuted)
+                                    Icon(ZenflixIcons.Delete, contentDescription = "Delete", tint = ZenflixColors.OnSurfaceMuted)
                                 }
                             }
                         }
@@ -345,11 +337,11 @@ fun MobileLibraryScreen(
                             }
                             if (dl.status == DownloadStatus.COMPLETED) {
                                 IconButton(onClick = { onPlayOffline(dl.titleId) }) {
-                                    Icon(Icons.Filled.PlayArrow, contentDescription = "Play offline", tint = ZenflixColors.Green)
+                                    Icon(ZenflixIcons.Play, contentDescription = "Play offline", tint = ZenflixColors.Green)
                                 }
                             }
                             IconButton(onClick = { vm.deleteDownload(dl.id) }) {
-                                Icon(Icons.Filled.Delete, contentDescription = "Delete", tint = ZenflixColors.OnSurfaceMuted)
+                                Icon(ZenflixIcons.Delete, contentDescription = "Delete", tint = ZenflixColors.OnSurfaceMuted)
                             }
                         }
                     }
@@ -480,12 +472,12 @@ fun MobileLibraryScreen(
                                 }
                                 if (p.hasPin) {
                                     Spacer(Modifier.width(4.dp))
-                                    Icon(Icons.Filled.Lock, contentDescription = null, modifier = Modifier.size(14.dp))
+                                    Icon(ZenflixIcons.Lock, contentDescription = null, modifier = Modifier.size(14.dp))
                                 }
                             }
                             if (state.profiles.size > 1 && p.id != "main") {
                                 IconButton(onClick = { vm.deleteProfile(p.id) }, modifier = Modifier.size(24.dp)) {
-                                    Icon(Icons.Filled.Delete, contentDescription = "Delete")
+                                    Icon(ZenflixIcons.Delete, contentDescription = "Delete")
                                 }
                             }
                         }
@@ -596,7 +588,7 @@ private fun MobileTonightTab(vm: TonightViewModel, onOpenTitle: (String) -> Unit
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text("What to watch tonight?", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Button(onClick = vm::rollPicks) {
-                Icon(Icons.Filled.Casino, contentDescription = null, modifier = Modifier.size(16.dp))
+                Icon(ZenflixIcons.Dice, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
                 Text("Spin 5")
             }
@@ -692,7 +684,7 @@ private fun MobileFranchisesTab(vm: FranchisesViewModel, onOpenTitle: (String) -
             Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { vm.loadFranchises() }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White)
+                        Icon(ZenflixIcons.ArrowBack, contentDescription = "Back", tint = Color.White)
                     }
                     Text(detail.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
                 }

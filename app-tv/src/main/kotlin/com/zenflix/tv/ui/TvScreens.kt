@@ -31,9 +31,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Casino
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
@@ -80,6 +77,7 @@ import com.zenflix.core.network.ImageUrlResolver
 import com.zenflix.core.ui.components.BadgePill
 import com.zenflix.core.ui.theme.LocalLiteMode
 import com.zenflix.core.ui.theme.ZenflixColors
+import com.zenflix.core.ui.icons.ZenflixIcons
 import com.zenflix.core.ui.theme.parseHexColorOrDefault
 import com.zenflix.core.ui.vm.AppUpdateUiState
 import com.zenflix.core.ui.vm.BrowseUiState
@@ -365,7 +363,7 @@ fun TvHomeContent(
                                 colors = ButtonDefaults.colors(containerColor = accent, contentColor = Color.Black),
                                 modifier = Modifier.focusRequester(heroPlayFocus)
                             ) {
-                                Icon(Icons.Filled.PlayArrow, contentDescription = null)
+                                Icon(ZenflixIcons.Play, contentDescription = null)
                                 Spacer(Modifier.width(6.dp))
                                 Text("Play", fontWeight = FontWeight.Bold)
                             }
@@ -528,7 +526,7 @@ fun TvBrowseContent(
                 fontWeight = FontWeight.Bold
             )
             Button(onClick = onPickSurprise) {
-                Icon(Icons.Filled.Casino, contentDescription = null)
+                Icon(ZenflixIcons.Dice, contentDescription = null)
                 Spacer(Modifier.width(6.dp))
                 Text("Surprise Me")
             }

@@ -30,13 +30,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Casino
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.FilterList
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
@@ -83,6 +76,7 @@ import com.zenflix.core.ui.components.BadgePill
 import com.zenflix.core.ui.components.ContinueWatchingCard
 import com.zenflix.core.ui.components.PosterCard
 import com.zenflix.core.ui.components.formatDurationMinutes
+import com.zenflix.core.ui.icons.ZenflixIcons
 import com.zenflix.core.ui.theme.LocalLiteMode
 import com.zenflix.core.ui.theme.ZenflixColors
 import com.zenflix.core.ui.theme.ZenflixTypography
@@ -167,7 +161,7 @@ fun MobileHomeScreen(
                                 }
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.SystemUpdate,
+                                    imageVector = ZenflixIcons.UpdateAvailable,
                                     contentDescription = "Update ${availableUpdate.versionTag} available",
                                     tint = ZenflixColors.Secondary
                                 )
@@ -175,7 +169,7 @@ fun MobileHomeScreen(
                         }
                     }
                     IconButton(onClick = onOpenSearch) {
-                        Icon(Icons.Filled.Search, contentDescription = "Search", tint = ZenflixColors.OnSurface)
+                        Icon(ZenflixIcons.Search, contentDescription = "Search", tint = ZenflixColors.OnSurface)
                     }
                     Surface(
                         color = Color.hsl(state.activeProfile.avatarHue.toFloat(), 0.6f, 0.45f),
@@ -306,7 +300,7 @@ fun MobileHomeScreen(
                                         },
                                         colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.Black)
                                     ) {
-                                        Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Icon(ZenflixIcons.Play, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Spacer(Modifier.width(4.dp))
                                         Text("Play", fontWeight = FontWeight.Bold)
                                     }
@@ -455,10 +449,10 @@ fun MobileBrowseScreen(
             }
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 IconButton(onClick = vm::pickSurprise) {
-                    Icon(Icons.Filled.Casino, contentDescription = "Surprise Me", tint = ZenflixColors.Secondary)
+                    Icon(ZenflixIcons.Dice, contentDescription = "Surprise Me", tint = ZenflixColors.Secondary)
                 }
                 IconButton(onClick = { showFilterSheet = true }) {
-                    Icon(Icons.Filled.FilterList, contentDescription = "Filters", tint = Color.White)
+                    Icon(ZenflixIcons.Filter, contentDescription = "Filters", tint = Color.White)
                 }
             }
         }
@@ -611,11 +605,11 @@ fun MobileSearchScreen(
                 value = state.query,
                 onValueChange = vm::onQueryChange,
                 placeholder = { Text("Search titles, actors, anime...", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                leadingIcon = { Icon(ZenflixIcons.Search, contentDescription = null) },
                 trailingIcon = {
                     if (state.query.isNotEmpty()) {
                         IconButton(onClick = { vm.onQueryChange("") }) {
-                            Icon(Icons.Filled.Close, contentDescription = "Clear")
+                            Icon(ZenflixIcons.Close, contentDescription = "Clear")
                         }
                     }
                 },
@@ -643,7 +637,7 @@ fun MobileSearchScreen(
                     }
                 ) {
                     Icon(
-                        Icons.Filled.FilterList,
+                        ZenflixIcons.Filter,
                         contentDescription = "Search Filters",
                         tint = if (state.filter.isDefault) Color.White else ZenflixColors.Primary
                     )

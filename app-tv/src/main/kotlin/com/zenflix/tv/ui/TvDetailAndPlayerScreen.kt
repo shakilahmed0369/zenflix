@@ -30,14 +30,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.BookmarkAdd
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.FastForward
-import androidx.compose.material.icons.filled.FastRewind
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Surface
@@ -88,6 +80,7 @@ import com.zenflix.core.player.AudioTrackOption
 import com.zenflix.core.player.EmbedWebViewFactory
 import com.zenflix.core.player.ResolvedPlayableSource
 import com.zenflix.core.player.SourceKind
+import com.zenflix.core.ui.icons.ZenflixIcons
 import com.zenflix.core.player.VideoQualityOption
 import com.zenflix.core.model.SubtitleTrackDto
 import com.zenflix.core.ui.components.BadgePill
@@ -251,20 +244,20 @@ fun TvDetailContent(
                             colors = ButtonDefaults.colors(containerColor = accent, contentColor = Color.Black),
                             modifier = Modifier.focusRequester(playFocus)
                         ) {
-                            Icon(Icons.Filled.PlayArrow, contentDescription = null)
+                            Icon(ZenflixIcons.Play, contentDescription = null)
                             Spacer(Modifier.width(6.dp))
                             Text(state.smartPlay.buttonLabel, fontWeight = FontWeight.Bold)
                         }
                         OutlinedButton(onClick = onToggleLibrary) {
                             Icon(
-                                if (state.libraryEntry != null) Icons.Filled.Check else Icons.Filled.BookmarkAdd,
+                                if (state.libraryEntry != null) ZenflixIcons.Check else ZenflixIcons.BookmarkAdd,
                                 contentDescription = null
                             )
                             Spacer(Modifier.width(6.dp))
                             Text(state.libraryEntry?.folder?.label ?: "Add to Library")
                         }
                         OutlinedButton(onClick = onBack) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+                            Icon(ZenflixIcons.ArrowBack, contentDescription = null)
                             Spacer(Modifier.width(4.dp))
                             Text("Back")
                         }
@@ -641,7 +634,7 @@ fun TvPlayerContent(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Icon(
-                        imageVector = if (isForward) Icons.Filled.FastForward else Icons.Filled.FastRewind,
+                        imageVector = if (isForward) ZenflixIcons.FastForward else ZenflixIcons.Rewind,
                         contentDescription = null,
                         tint = Color.White
                     )
@@ -746,7 +739,7 @@ fun TvPlayerContent(
                             modifier = Modifier.focusRequester(playBtnFocus)
                         ) {
                             Icon(
-                                if (state.runtime.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                if (state.runtime.isPlaying) ZenflixIcons.Pause else ZenflixIcons.Play,
                                 contentDescription = "Play/Pause"
                             )
                         }

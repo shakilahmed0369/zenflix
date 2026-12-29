@@ -9,12 +9,6 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.Explore
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -46,6 +40,7 @@ import com.zenflix.core.database.ZenflixPrefs
 import com.zenflix.core.model.AppFlavor
 import com.zenflix.core.ui.components.MobileAppUpdateDialog
 import com.zenflix.core.ui.components.ObserveResumeForUpdateInstaller
+import com.zenflix.core.ui.icons.ZenflixIcons
 import com.zenflix.core.ui.theme.ZenflixColors
 import com.zenflix.core.ui.theme.ZenflixTheme
 import com.zenflix.core.ui.vm.AppUpdateViewModel
@@ -61,7 +56,12 @@ import com.zenflix.core.ui.vm.TonightViewModel
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
-private data class TopTab(val route: String, val label: String, val icon: ImageVector)
+private data class TopTab(
+    val route: String,
+    val label: String,
+    val icon: ImageVector,
+    val selectedIcon: ImageVector
+)
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
@@ -98,11 +98,11 @@ class MainActivity : ComponentActivity() {
                 val currentRoute = backStackEntry?.destination?.route
 
                 val tabs = listOf(
-                    TopTab("home", "Home", Icons.Filled.Home),
-                    TopTab("browse", "Browse", Icons.Filled.Explore),
-                    TopTab("search", "Search", Icons.Filled.Search),
-                    TopTab("discover", "Tonight+", Icons.Filled.CalendarMonth),
-                    TopTab("library", "Library", Icons.Filled.Bookmark)
+                    TopTab("home", "Home", ZenflixIcons.Home, ZenflixIcons.HomeFill),
+                    TopTab("browse", "Browse", ZenflixIcons.Browse, ZenflixIcons.BrowseFill),
+                    TopTab("search", "Search", ZenflixIcons.Search, ZenflixIcons.SearchFill),
+                    TopTab("discover", "Tonight+", ZenflixIcons.Tonight, ZenflixIcons.TonightFill),
+                    TopTab("library", "Library", ZenflixIcons.Library, ZenflixIcons.LibraryFill)
                 )
                 val showBottomBar = tabs.any { it.route == currentRoute }
 
@@ -131,10 +131,16 @@ class MainActivity : ComponentActivity() {
                         if (showBottomBar) {
                             NavigationBar(containerColor = ZenflixColors.Surface) {
                                 tabs.forEach { tab ->
+                                    val isSelected = currentRoute == tab.route
                                     NavigationBarItem(
-                                        selected = currentRoute == tab.route,
+                                        selected = isSelected,
                                         onClick = { navigateToTab(tab.route) },
-                                        icon = { Icon(tab.icon, contentDescription = tab.label) },
+                                        icon = {
+                                            Icon(
+                                                imageVector = if (isSelected) tab.selectedIcon else tab.icon,
+                                                contentDescription = tab.label
+                                            )
+                                        },
                                         label = { Text(tab.label) }
                                     )
                                 }

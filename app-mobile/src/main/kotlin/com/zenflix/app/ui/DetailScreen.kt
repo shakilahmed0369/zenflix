@@ -22,19 +22,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.BookmarkAdd
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.Movie
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -81,6 +68,7 @@ import com.zenflix.core.network.ImageUrlResolver
 import com.zenflix.core.ui.components.BadgePill
 import com.zenflix.core.ui.components.PosterCard
 import com.zenflix.core.ui.components.formatDurationMinutes
+import com.zenflix.core.ui.icons.ZenflixIcons
 import com.zenflix.core.ui.theme.LocalLiteMode
 import com.zenflix.core.ui.theme.ZenflixColors
 import com.zenflix.core.ui.theme.ZenflixTypography
@@ -173,7 +161,7 @@ fun MobileDetailScreen(
                             .padding(12.dp)
                             .background(Color.Black.copy(alpha = 0.5f), CircleShape)
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White)
+                        Icon(ZenflixIcons.ArrowBack, contentDescription = "Back", tint = Color.White)
                     }
 
                     Column(
@@ -240,7 +228,7 @@ fun MobileDetailScreen(
                                 colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.Black),
                                 modifier = Modifier.weight(1f)
                             ) {
-                                Icon(Icons.Filled.PlayArrow, contentDescription = null)
+                                Icon(ZenflixIcons.Play, contentDescription = null)
                                 Spacer(Modifier.width(4.dp))
                                 Column {
                                     Text(state.smartPlay.buttonLabel, fontWeight = FontWeight.Bold)
@@ -255,7 +243,7 @@ fun MobileDetailScreen(
                                 modifier = Modifier.background(ZenflixColors.SurfaceElevated, CircleShape)
                             ) {
                                 Icon(
-                                    imageVector = if (state.libraryEntry != null) Icons.Filled.Check else Icons.Filled.BookmarkAdd,
+                                    imageVector = if (state.libraryEntry != null) ZenflixIcons.Check else ZenflixIcons.BookmarkAdd,
                                     contentDescription = "Library",
                                     tint = if (state.libraryEntry != null) accent else Color.White
                                 )
@@ -267,7 +255,7 @@ fun MobileDetailScreen(
                             ) {
                                 val liked = state.ratingReview?.liked == true
                                 Icon(
-                                    imageVector = if (liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                                    imageVector = if (liked) ZenflixIcons.HeartFill else ZenflixIcons.Heart,
                                     contentDescription = "Like",
                                     tint = if (liked) Color(0xFFFF5252) else Color.White
                                 )
@@ -280,7 +268,7 @@ fun MobileDetailScreen(
                                 },
                                 modifier = Modifier.background(ZenflixColors.SurfaceElevated, CircleShape)
                             ) {
-                                Icon(Icons.Filled.Download, contentDescription = "Downloads & Multi-Audio Files", tint = Color.White)
+                                Icon(ZenflixIcons.Download, contentDescription = "Downloads & Multi-Audio Files", tint = Color.White)
                             }
                         }
                     }
@@ -302,13 +290,13 @@ fun MobileDetailScreen(
                                     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/watch?v=$yt")))
                                 }
                             }) {
-                                Icon(Icons.Filled.Movie, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Icon(ZenflixIcons.Movie, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text("Trailer", color = Color.White)
                             }
                         }
                         OutlinedButton(onClick = { showRateDialog = true }) {
-                            Icon(Icons.Filled.Star, contentDescription = null, tint = ZenflixColors.Gold, modifier = Modifier.size(16.dp))
+                            Icon(ZenflixIcons.Star, contentDescription = null, tint = ZenflixColors.Gold, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
                             val myScore = state.ratingReview?.score
                             Text(if (myScore != null) "Rated $myScore/10" else "Rate / Note", color = Color.White)
@@ -345,11 +333,11 @@ fun MobileDetailScreen(
                             Text("Episodes", style = ZenflixTypography.RailTitle)
                             Row {
                                 IconButton(onClick = { showHeatmapDialog = true }) {
-                                    Icon(Icons.Filled.GridView, contentDescription = "Rating Heatmap", tint = ZenflixColors.Secondary)
+                                    Icon(ZenflixIcons.GridView, contentDescription = "Rating Heatmap", tint = ZenflixColors.Secondary)
                                 }
                                 IconButton(onClick = vm::toggleSpoilerGuard) {
                                     Icon(
-                                        Icons.Filled.VisibilityOff,
+                                        ZenflixIcons.EyeSlash,
                                         contentDescription = "Spoiler Guard",
                                         tint = if (state.spoilerGuard) accent else ZenflixColors.OnSurfaceMuted
                                     )
@@ -487,7 +475,7 @@ fun MobileDetailScreen(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(folder.label, color = Color.White)
-                        if (selected) Icon(Icons.Filled.Check, contentDescription = null, tint = accent)
+                        if (selected) Icon(ZenflixIcons.Check, contentDescription = null, tint = accent)
                     }
                 }
                 if (state.libraryEntry != null) {
@@ -557,7 +545,7 @@ fun MobileDetailScreen(
                                     }
                                 }
                                 if (!entry.isDirectory) {
-                                    Icon(Icons.Filled.Download, contentDescription = "Download", tint = Color.White)
+                                    Icon(ZenflixIcons.Download, contentDescription = "Download", tint = Color.White)
                                 }
                             }
                         }
@@ -722,7 +710,7 @@ private fun EpisodeRowCard(
         }
         IconButton(onClick = onToggleWatched) {
             Icon(
-                imageVector = Icons.Filled.CheckCircle,
+                imageVector = ZenflixIcons.CheckCircle,
                 contentDescription = "Mark watched",
                 tint = if (isWatched) ZenflixColors.Green else ZenflixColors.OnSurfaceMuted.copy(alpha = 0.45f)
             )

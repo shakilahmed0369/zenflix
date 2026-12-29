@@ -15,8 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -46,6 +44,7 @@ import com.zenflix.core.model.AppFlavor
 import com.zenflix.core.model.PlayerSettingsPrefs
 import com.zenflix.core.ui.components.ObserveResumeForUpdateInstaller
 import com.zenflix.core.ui.components.TvAppUpdateDialog
+import com.zenflix.core.ui.icons.ZenflixIcons
 import com.zenflix.core.ui.theme.ZenflixColors
 import com.zenflix.core.ui.theme.ZenflixTheme
 import com.zenflix.core.ui.vm.AppUpdateViewModel
@@ -152,7 +151,7 @@ class TvMainActivity : ComponentActivity() {
                                     OutlinedButton(onClick = updateVm::openAvailableUpdateDialog) {
                                         Box {
                                             Icon(
-                                                imageVector = Icons.Filled.SystemUpdate,
+                                                imageVector = ZenflixIcons.UpdateAvailable,
                                                 contentDescription = "Update ${info.versionTag}",
                                                 tint = ZenflixColors.Secondary,
                                                 modifier = Modifier.size(18.dp)
