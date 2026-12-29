@@ -476,7 +476,8 @@ fun MobileBrowseScreen(
             Column {
                 Text("Browse", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                 if (state.total > 0) {
-                    Text("${state.total} titles", color = ZenflixColors.OnSurfaceMuted, fontSize = 12.sp)
+                    val formatted = java.text.NumberFormat.getIntegerInstance().format(state.total)
+                    Text("$formatted titles", color = ZenflixColors.OnSurfaceMuted, fontSize = 12.sp)
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -819,10 +820,10 @@ fun MobileSearchScreen(
                 )
             }
         } else {
-            val countLabel = if (!state.filter.isDefault && state.rawDisplayedCount > 0) {
-                "${displayed.size} of ${state.rawDisplayedCount} results"
-            } else {
-                "${displayed.size} results"
+            val countLabel = when {
+                state.isSearching && displayed.isEmpty() -> "Searching..."
+                !state.filter.isDefault && state.rawDisplayedCount > 0 -> "${displayed.size} of ${state.rawDisplayedCount} results"
+                else -> "${displayed.size} results"
             }
             Row(
                 modifier = Modifier

@@ -546,25 +546,17 @@ fun TvFocusPosterCard(
                     modifier = Modifier.fillMaxSize()
                 )
 
-                // Top-left 4K / Anime glass pills
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(7.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    if (card.isUhd) {
+                // Top-left 4K glass pill
+                if (card.isUhd) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(7.dp)
+                    ) {
                         BadgePill(
                             text = "4K",
                             containerColor = Color(0xFF0A0F1A).copy(alpha = 0.78f),
                             textColor = ZenflixColors.Secondary
-                        )
-                    }
-                    if (card.isAnime) {
-                        BadgePill(
-                            text = "ANIME",
-                            containerColor = Color(0xFF0A0F1A).copy(alpha = 0.78f),
-                            textColor = Color.White
                         )
                     }
                 }

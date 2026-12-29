@@ -97,7 +97,9 @@ class FlicxApiClient @Inject constructor(
             .addQueryParameter("offset", offset.toString())
             .addQueryParameter("size", size.toString())
 
-        if (filter.playableOnly) urlBuilder.addQueryParameter("play", "1")
+        if (filter.playableOnly && !filter.cat.equals("anime", ignoreCase = true)) {
+            urlBuilder.addQueryParameter("play", "1")
+        }
         if (filter.type.isNotBlank()) urlBuilder.addQueryParameter("type", filter.type)
         if (filter.cat.isNotBlank()) urlBuilder.addQueryParameter("cat", filter.cat)
         if (filter.genre.isNotBlank()) urlBuilder.addQueryParameter("genre", filter.genre)

@@ -65,7 +65,7 @@ data class TitleCard(
     val isSeries: Boolean get() = isSeriesFlag == 1
     val isAnime: Boolean get() = anime == 1 || animeFlag == 1 || id.startsWith("al")
     val isUhd: Boolean get() = uhd == 1
-    val isAvailableToPlay: Boolean get() = isPlayable != 0
+    val isAvailableToPlay: Boolean get() = isPlayable != 0 || id.startsWith("al") || id == "onepace"
 }
 
 @Serializable

@@ -92,18 +92,14 @@ fun PosterCard(
                 modifier = Modifier.fillMaxSize()
             )
 
-            // Top badges (4K / Rating)
-            Row(
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(6.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                if (card.isUhd) {
+            // Top-left 4K badge
+            if (card.isUhd) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(6.dp)
+                ) {
                     BadgePill(text = "4K", containerColor = Color(0xFF0A0F1A).copy(alpha = 0.72f), textColor = ZenflixColors.Secondary)
-                }
-                if (card.isAnime) {
-                    BadgePill(text = "ANIME", containerColor = Color(0xFF0A0F1A).copy(alpha = 0.72f), textColor = Color.White)
                 }
             }
 

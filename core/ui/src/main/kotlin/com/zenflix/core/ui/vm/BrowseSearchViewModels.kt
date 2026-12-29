@@ -10,6 +10,7 @@ import com.zenflix.core.model.TitleCard
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -46,7 +47,14 @@ class BrowseViewModel @Inject constructor(
     }
 
     fun applyFilter(updateFn: (BrowseFilter) -> BrowseFilter) {
-        val next = updateFn(_state.value.filter)
+        val cur = _state.value.filter
+        val rawNext = updateFn(cur)
+        val next = when {
+            rawNext.cat.equals("anime", ignoreCase = true) -> rawNext.copy(playableOnly = false)
+            cur.cat.equals("anime", ignoreCase = true) && !rawNext.cat.equals("anime", ignoreCase = true) ->
+                rawNext.copy(playableOnly = true)
+            else -> rawNext
+        }
         _state.update { it.copy(filter = next) }
         load(reset = true)
     }
@@ -54,7 +62,13 @@ class BrowseViewModel @Inject constructor(
     fun setPresetCategory(type: String = "", cat: String = "", genre: String = "", sort: String = "popular") {
         _state.update {
             it.copy(
-                filter = BrowseFilter(type = type, cat = cat, genre = genre, sort = sort)
+                filter = BrowseFilter(
+                    type = type,
+                    cat = cat,
+                    genre = genre,
+                    sort = sort,
+                    playableOnly = !cat.equals("anime", ignoreCase = true)
+                )
             )
         }
         load(reset = true)
@@ -282,56 +296,84 @@ class SearchViewModel @Inject constructor(
     }
 
     fun onQueryChange(newQuery: String) {
-        _state.update { it.copy(query = newQuery, error = null) }
+        val previousTrimmed = _state.value.query.trim()
         searchJob?.cancel()
         val trimmed = newQuery.trim()
         if (trimmed.length < 2) {
             _state.update {
                 it.copy(
+                    query = newQuery,
                     instantResults = emptyList(),
                     remoteResults = emptyList(),
                     filteredInstantResults = emptyList(),
                     filteredRemoteResults = emptyList(),
                     isSearching = false,
-                    total = 0
+                    total = 0,
+                    error = null
                 )
             }
             return
         }
+        val queryChanged = !trimmed.equals(previousTrimmed, ignoreCase = false)
+        _state.update { cur ->
+            if (queryChanged) {
+                cur.copy(
+                    query = newQuery,
+                    instantResults = emptyList(),
+                    remoteResults = emptyList(),
+                    filteredInstantResults = emptyList(),
+                    filteredRemoteResults = emptyList(),
+                    total = 0,
+                    isSearching = true,
+                    error = null
+                )
+            } else {
+                cur.copy(query = newQuery, error = null)
+            }
+        }
+        if (!queryChanged && (_state.value.remoteResults.isNotEmpty() || _state.value.instantResults.isNotEmpty())) {
+            return
+        }
         searchJob = viewModelScope.launch {
             val profile = profileRepo.getActiveProfileSnapshot()
-            val instant = catalogRepo.searchInstantLocal(trimmed, profile)
-            if (indexGenres.isEmpty()) {
-                indexGenres = catalogRepo.getIndexGenres()
+            val localTask = async {
+                val instant = runCatching { catalogRepo.searchInstantLocal(trimmed, profile) }
+                    .getOrDefault(emptyList())
+                if (indexGenres.isEmpty()) {
+                    indexGenres = runCatching { catalogRepo.getIndexGenres() }.getOrDefault(emptyList())
+                }
+                _state.update { cur ->
+                    val filteredInstant = applySearchFilters(instant, cur.filter, indexGenres)
+                    cur.copy(
+                        instantResults = instant,
+                        filteredInstantResults = filteredInstant,
+                        availableGenres = mergeGenres(indexGenres, instant, cur.remoteResults)
+                    )
+                }
             }
-            _state.update { cur ->
-                val filteredInstant = applySearchFilters(instant, cur.filter, indexGenres)
-                cur.copy(
-                    instantResults = instant,
-                    filteredInstantResults = filteredInstant,
-                    availableGenres = mergeGenres(indexGenres, instant, cur.remoteResults),
-                    isSearching = true
-                )
-            }
-
-            delay(250L)
-            runCatching { catalogRepo.searchRemote(trimmed, offset = 0, size = 80) }
-                .onSuccess { resp ->
-                    val filteredForProfile = catalogRepo.filterForProfile(resp.items, profile)
-                    _state.update { cur ->
-                        val filteredRemote = applySearchFilters(filteredForProfile, cur.filter, indexGenres)
-                        cur.copy(
-                            remoteResults = filteredForProfile,
-                            filteredRemoteResults = filteredRemote,
-                            availableGenres = mergeGenres(indexGenres, cur.instantResults, filteredForProfile),
-                            total = resp.total,
-                            isSearching = false
-                        )
+            val remoteTask = async {
+                delay(250L)
+                runCatching { catalogRepo.searchRemote(trimmed, offset = 0, size = 80) }
+                    .onSuccess { resp ->
+                        val filteredForProfile = catalogRepo.filterForProfile(resp.items, profile)
+                        _state.update { cur ->
+                            val filteredRemote = applySearchFilters(filteredForProfile, cur.filter, indexGenres)
+                            cur.copy(
+                                remoteResults = filteredForProfile,
+                                filteredRemoteResults = filteredRemote,
+                                availableGenres = mergeGenres(indexGenres, cur.instantResults, filteredForProfile),
+                                total = resp.total,
+                                isSearching = false
+                            )
+                        }
                     }
-                }
-                .onFailure { e ->
-                    _state.update { it.copy(isSearching = false, error = e.message) }
-                }
+                    .onFailure { e ->
+                        _state.update { it.copy(isSearching = false, error = e.message) }
+                    }
+            }
+            remoteTask.await()
+            localTask.await()
+            _state.update { it.copy(isSearching = false) }
         }
     }
 

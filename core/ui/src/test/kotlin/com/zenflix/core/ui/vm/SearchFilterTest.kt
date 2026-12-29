@@ -147,4 +147,34 @@ class SearchFilterTest {
             applySearchFilters(sampleItems, SearchFilter(sort = SearchSort.TITLE_AZ)).map { it.id }
         )
     }
+
+    @Test
+    fun searchUiStatePrefersRemoteAndFallsBackToInstantResults() {
+        val instant = listOf(sampleItems[0])
+        val remote = listOf(sampleItems[1], sampleItems[2])
+
+        val loadingState = SearchUiState(query = "dark", isSearching = true)
+        assertTrue(loadingState.isSearching)
+        assertTrue(loadingState.displayedResults.isEmpty())
+
+        val instantOnlyState = loadingState.copy(
+            instantResults = instant,
+            filteredInstantResults = instant
+        )
+        assertEquals(listOf("tt1"), instantOnlyState.displayedResults.map { it.id })
+
+        val loadedState = instantOnlyState.copy(
+            remoteResults = remote,
+            filteredRemoteResults = remote,
+            isSearching = false
+        )
+        assertEquals(listOf("tt2", "al101"), loadedState.displayedResults.map { it.id })
+
+        val unflaggedAnime = TitleCard(id = "al999", title = "AniList Title", isPlayable = 0, anime = 1)
+        assertTrue(unflaggedAnime.isAvailableToPlay)
+        assertEquals(
+            listOf("al999"),
+            applySearchFilters(listOf(unflaggedAnime, sampleItems[3]), SearchFilter(playableOnly = true)).map { it.id }
+        )
+    }
 }

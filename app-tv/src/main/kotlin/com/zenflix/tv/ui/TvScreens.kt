@@ -1518,10 +1518,10 @@ fun TvSearchContent(
                 }
             }
         } else {
-            val summary = if (!state.filter.isDefault && state.rawDisplayedCount > 0) {
-                "${displayed.size} of ${state.rawDisplayedCount} matches"
-            } else {
-                "${displayed.size} results"
+            val summary = when {
+                state.isSearching && displayed.isEmpty() -> "Searching..."
+                !state.filter.isDefault && state.rawDisplayedCount > 0 -> "${displayed.size} of ${state.rawDisplayedCount} matches"
+                else -> "${displayed.size} results"
             }
             Text(summary, color = ZenflixColors.OnSurfaceMuted, fontSize = 13.sp, fontWeight = FontWeight.Medium)
             Spacer(Modifier.height(10.dp))
