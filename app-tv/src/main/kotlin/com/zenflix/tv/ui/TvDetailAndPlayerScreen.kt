@@ -1,4 +1,7 @@
-@file:kotlin.OptIn(androidx.tv.material3.ExperimentalTvMaterial3Api::class)
+@file:kotlin.OptIn(
+    androidx.tv.material3.ExperimentalTvMaterial3Api::class,
+    androidx.compose.foundation.ExperimentalFoundationApi::class
+)
 
 package com.zenflix.tv.ui
 
@@ -8,9 +11,11 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,17 +28,20 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -47,6 +55,7 @@ import java.util.Date
 import java.util.Locale
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
@@ -65,12 +74,10 @@ import androidx.media3.ui.PlayerView
 import androidx.tv.material3.Border
 import androidx.tv.material3.Button
 import androidx.tv.material3.ButtonDefaults
-import androidx.tv.material3.Card
-import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
-import androidx.tv.material3.FilterChip
 import androidx.tv.material3.Icon
 import androidx.tv.material3.OutlinedButton
+import androidx.tv.material3.OutlinedButtonDefaults
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import com.zenflix.core.model.AspectMode
@@ -87,6 +94,7 @@ import com.zenflix.core.ui.components.BadgePill
 import com.zenflix.core.ui.components.DualSubtitleOverlay
 import com.zenflix.core.ui.components.formatDurationMinutes
 import com.zenflix.core.ui.components.formatTimeMs
+import com.zenflix.core.ui.components.zenflixGlass
 import com.zenflix.core.ui.theme.ZenflixColors
 import com.zenflix.core.ui.theme.parseHexColorOrDefault
 import com.zenflix.core.ui.vm.DetailUiState
@@ -119,7 +127,7 @@ fun TvDetailScreen(
     )
 }
 
-@OptIn(ExperimentalTvMaterial3Api::class)
+@OptIn(ExperimentalTvMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun TvDetailContent(
     titleId: String,
@@ -170,6 +178,7 @@ fun TvDetailContent(
     val currentSeason = data.seasons.firstOrNull { it.number == state.selectedSeason }
     val playFocus = remember { FocusRequester() }
 
+    CompositionLocalProvider(LocalBringIntoViewSpec provides TvViewportBringIntoViewSpec) {
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -190,18 +199,29 @@ fun TvDetailContent(
                 Box(
                     Modifier
                         .fillMaxSize()
-                        .background(Brush.horizontalGradient(0f to ZenflixColors.Background, 0.8f to Color.Transparent))
+                        .background(
+                            Brush.horizontalGradient(
+                                0f to ZenflixColors.Background,
+                                0.50f to ZenflixColors.Background.copy(alpha = 0.72f),
+                                0.85f to Color.Transparent
+                            )
+                        )
                 )
                 Box(
                     Modifier
                         .fillMaxSize()
-                        .background(Brush.verticalGradient(0.55f to Color.Transparent, 1f to ZenflixColors.Background))
+                        .background(
+                            Brush.verticalGradient(
+                                0.45f to Color.Transparent,
+                                1f to ZenflixColors.Background
+                            )
+                        )
                 )
 
                 Column(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
-                        .padding(horizontal = metrics.horizontalPadding, vertical = 20.dp)
+                        .padding(horizontal = metrics.horizontalPadding, vertical = 24.dp)
                         .widthIn(max = metrics.heroContentMaxWidth)
                 ) {
                     if (logoUrl != null) {
@@ -209,56 +229,103 @@ fun TvDetailContent(
                             model = logoUrl,
                             contentDescription = card.title,
                             contentScale = ContentScale.Fit,
+                            alignment = Alignment.CenterStart,
                             modifier = Modifier
-                                .height(if (metrics.isCompact) 54.dp else 74.dp)
-                                .width(if (metrics.isCompact) 210.dp else 280.dp)
+                                .height(if (metrics.isCompact) 54.dp else 80.dp)
+                                .width(if (metrics.isCompact) 220.dp else 310.dp)
                         )
                     } else {
                         Text(
                             card.title,
                             color = Color.White,
-                            fontSize = if (metrics.isCompact) 24.sp else 32.sp,
+                            fontSize = if (metrics.isCompact) 24.sp else 34.sp,
                             fontWeight = FontWeight.Black,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Spacer(Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (card.year > 0) Text("${card.year}", color = ZenflixColors.OnSurfaceMuted)
-                        if (card.runtimeMinutes > 0 && !card.isSeries) Text(formatDurationMinutes(card.runtimeMinutes), color = ZenflixColors.OnSurfaceMuted)
-                        card.rating?.let { BadgePill("★ %.1f".format(it), textColor = ZenflixColors.Gold) }
-                        if (card.isUhd) BadgePill("4K", textColor = ZenflixColors.Secondary)
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (card.year > 0) {
+                            BadgePill("${card.year}", containerColor = ZenflixColors.SurfaceElevated.copy(alpha = 0.85f))
+                        }
+                        if (card.runtimeMinutes > 0 && !card.isSeries) {
+                            BadgePill(formatDurationMinutes(card.runtimeMinutes), containerColor = ZenflixColors.SurfaceElevated.copy(alpha = 0.85f))
+                        }
+                        card.rating?.let {
+                            BadgePill("★ %.1f".format(it), containerColor = Color(0xFF0A0F1A).copy(alpha = 0.82f), textColor = ZenflixColors.Gold)
+                        }
+                        if (card.isUhd) {
+                            BadgePill("4K UHD", containerColor = Color(0xFF0A0F1A).copy(alpha = 0.82f), textColor = ZenflixColors.Secondary)
+                        }
                     }
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(10.dp))
                     if (data.story.isNotBlank()) {
-                        Text(data.story, color = ZenflixColors.OnSurface, fontSize = 14.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            text = data.story,
+                            color = ZenflixColors.OnSurface,
+                            fontSize = 14.sp,
+                            lineHeight = 20.sp,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
-                    Spacer(Modifier.height(14.dp))
+                    Spacer(Modifier.height(16.dp))
                     Row(
                         modifier = Modifier.focusGroup(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Button(
                             onClick = { onPlay(titleId, state.smartPlay.season, state.smartPlay.episode) },
-                            colors = ButtonDefaults.colors(containerColor = accent, contentColor = Color.Black),
+                            colors = ButtonDefaults.colors(
+                                containerColor = accent,
+                                contentColor = Color.Black,
+                                focusedContainerColor = Color.White,
+                                focusedContentColor = Color.Black
+                            ),
+                            border = ButtonDefaults.border(focusedBorder = Border(BorderStroke(2.dp, Color.White))),
                             modifier = Modifier.focusRequester(playFocus)
                         ) {
-                            Icon(ZenflixIcons.Play, contentDescription = null)
-                            Spacer(Modifier.width(6.dp))
+                            Icon(ZenflixIcons.Play, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(7.dp))
                             Text(state.smartPlay.buttonLabel, fontWeight = FontWeight.Bold)
                         }
-                        OutlinedButton(onClick = onToggleLibrary) {
+                        OutlinedButton(
+                            onClick = onToggleLibrary,
+                            colors = OutlinedButtonDefaults.colors(
+                                containerColor = ZenflixColors.Surface.copy(alpha = 0.78f),
+                                contentColor = Color.White,
+                                focusedContainerColor = Color.White.copy(alpha = 0.22f),
+                                focusedContentColor = Color.White
+                            ),
+                            border = OutlinedButtonDefaults.border(
+                                border = Border(BorderStroke(1.dp, Color.White.copy(alpha = 0.26f))),
+                                focusedBorder = Border(BorderStroke(2.dp, Color.White))
+                            )
+                        ) {
                             Icon(
                                 if (state.libraryEntry != null) ZenflixIcons.Check else ZenflixIcons.BookmarkAdd,
-                                contentDescription = null
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
                             )
-                            Spacer(Modifier.width(6.dp))
+                            Spacer(Modifier.width(7.dp))
                             Text(state.libraryEntry?.folder?.label ?: "Add to Library")
                         }
-                        OutlinedButton(onClick = onBack) {
-                            Icon(ZenflixIcons.ArrowBack, contentDescription = null)
-                            Spacer(Modifier.width(4.dp))
+                        OutlinedButton(
+                            onClick = onBack,
+                            colors = OutlinedButtonDefaults.colors(
+                                containerColor = ZenflixColors.Surface.copy(alpha = 0.78f),
+                                contentColor = Color.White,
+                                focusedContainerColor = Color.White.copy(alpha = 0.22f),
+                                focusedContentColor = Color.White
+                            ),
+                            border = OutlinedButtonDefaults.border(
+                                border = Border(BorderStroke(1.dp, Color.White.copy(alpha = 0.26f))),
+                                focusedBorder = Border(BorderStroke(2.dp, Color.White))
+                            )
+                        ) {
+                            Icon(ZenflixIcons.ArrowBack, contentDescription = null, modifier = Modifier.size(17.dp))
+                            Spacer(Modifier.width(5.dp))
                             Text("Back")
                         }
                     }
@@ -268,65 +335,36 @@ fun TvDetailContent(
 
         if (data.seasons.isNotEmpty() && currentSeason != null) {
             item(key = "tv_seasons") {
-                Column(Modifier.padding(top = 12.dp)) {
+                Column(Modifier.padding(top = 14.dp)) {
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = metrics.horizontalPadding),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier.focusGroup()
                     ) {
                         items(data.seasons, key = { it.number }) { s ->
-                            FilterChip(
+                            TvGlassChip(
+                                label = "Season ${s.number}",
                                 selected = s.number == currentSeason.number,
-                                onClick = { onSelectSeason(s.number) },
-                                content = { Text("Season ${s.number}") }
+                                onClick = { onSelectSeason(s.number) }
                             )
                         }
                     }
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(14.dp))
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = metrics.horizontalPadding),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(18.dp),
                         modifier = Modifier.focusGroup()
                     ) {
                         items(currentSeason.eps, key = { "${currentSeason.number}_${it.number}" }) { ep ->
                             val epKey = "s${currentSeason.number}e${ep.number}"
                             val prog = state.progressMap[epKey]
-                            Card(
-                                onClick = { onPlay(titleId, currentSeason.number, ep.number) },
-                                scale = CardDefaults.scale(focusedScale = 1.06f),
-                                border = CardDefaults.border(focusedBorder = Border(BorderStroke(2.dp, Color.White))),
-                                colors = CardDefaults.colors(containerColor = ZenflixColors.SurfaceCard),
-                                modifier = Modifier.width(if (metrics.isCompact) 196.dp else 230.dp)
-                            ) {
-                                Column {
-                                    Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
-                                        AsyncImage(
-                                            model = ImageUrlResolver.resolveBackdrop(ep.still, 480) ?: backdropUrl,
-                                            contentDescription = ep.title,
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier.fillMaxSize()
-                                        )
-                                        if (prog != null && prog.progressFraction > 0f) {
-                                            LinearProgressIndicator(
-                                                progress = { prog.progressFraction },
-                                                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(4.dp)
-                                            )
-                                        }
-                                    }
-                                    Column(Modifier.padding(10.dp)) {
-                                        Text(
-                                            "E${ep.number} · ${ep.title.ifBlank { "Episode ${ep.number}" }}",
-                                            color = Color.White,
-                                            fontWeight = FontWeight.SemiBold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        if (ep.overview.isNotBlank()) {
-                                            Text(ep.overview, color = ZenflixColors.OnSurfaceMuted, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                        }
-                                    }
-                                }
-                            }
+                            TvEpisodeCard(
+                                episode = ep,
+                                progressFraction = prog?.progressFraction,
+                                fallbackBackdropUrl = backdropUrl,
+                                widthDp = if (metrics.isCompact) 210.dp else 256.dp,
+                                onClick = { onPlay(titleId, currentSeason.number, ep.number) }
+                            )
                         }
                     }
                 }
@@ -335,17 +373,17 @@ fun TvDetailContent(
 
         if (bundle.similar.isNotEmpty()) {
             item(key = "tv_similar") {
-                Column(Modifier.padding(top = 20.dp)) {
+                Column(Modifier.padding(top = 24.dp)) {
                     Text(
                         "More Like This",
                         color = Color.White,
-                        fontSize = 19.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(horizontal = metrics.horizontalPadding, vertical = 10.dp)
                     )
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = metrics.horizontalPadding),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(18.dp),
                         modifier = Modifier.focusGroup()
                     ) {
                         items(bundle.similar, key = { it.id }) { sim ->
@@ -355,6 +393,7 @@ fun TvDetailContent(
                 }
             }
         }
+    }
     }
 }
 
@@ -665,7 +704,14 @@ fun TvPlayerContent(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.45f))
+                    .background(
+                        Brush.verticalGradient(
+                            0f to Color.Black.copy(alpha = 0.78f),
+                            0.25f to Color.Transparent,
+                            0.65f to Color.Transparent,
+                            1f to Color.Black.copy(alpha = 0.90f)
+                        )
+                    )
                     .padding(horizontal = metrics.horizontalPadding, vertical = 24.dp)
             ) {
                 Row(
@@ -676,7 +722,7 @@ fun TvPlayerContent(
                     Column {
                         val title = state.titleData?.row?.title ?: "Playing"
                         val ep = if (state.season != null && state.episode != null) " · S${state.season} E${state.episode}" else ""
-                        Text(title + ep, color = Color.White, fontSize = if (metrics.isCompact) 18.sp else 22.sp, fontWeight = FontWeight.Bold)
+                        Text(title + ep, color = Color.White, fontSize = if (metrics.isCompact) 18.sp else 24.sp, fontWeight = FontWeight.Bold)
                         val res = if (state.runtime.videoHeight > 0) "${state.runtime.videoHeight}p" else activeSource?.qualityLabel.orEmpty()
                         val subMeta = listOfNotNull(activeSource?.label, res.takeIf { it.isNotBlank() }).joinToString(" · ")
                         Text(subMeta, color = ZenflixColors.Secondary, fontSize = 13.sp)
@@ -684,21 +730,22 @@ fun TvPlayerContent(
                     if (state.runtime.durationMs > 0L) {
                         val rem = ((state.runtime.durationMs - state.runtime.positionMs) / state.runtime.playbackSpeed).toLong()
                         val endsAt = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(System.currentTimeMillis() + rem))
-                        BadgePill("Ends $endsAt", containerColor = Color.Black.copy(alpha = 0.65f))
+                        BadgePill("Ends $endsAt", containerColor = Color(0xFF0A0F1A).copy(alpha = 0.78f))
                     }
                 }
 
                 Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
                     val dur = state.runtime.durationMs.coerceAtLeast(1L)
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
                             "${formatTimeMs(state.runtime.positionMs)} / ${formatTimeMs(state.runtime.durationMs)}",
                             color = Color.White,
-                            fontSize = if (metrics.isCompact) 12.sp else 14.sp
+                            fontSize = if (metrics.isCompact) 12.sp else 14.sp,
+                            fontWeight = FontWeight.Medium
                         )
                         state.runtime.activeSkip?.let { skip ->
                             Button(onClick = onSkipActive) {
@@ -706,20 +753,25 @@ fun TvPlayerContent(
                             }
                         }
                     }
-                    Box(Modifier.fillMaxWidth()) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(CircleShape)
+                    ) {
                         LinearProgressIndicator(
                             progress = { (state.runtime.bufferedMs.toFloat() / dur).coerceIn(0f, 1f) },
                             color = Color.White.copy(alpha = 0.30f),
                             trackColor = Color.White.copy(alpha = 0.14f),
-                            modifier = Modifier.fillMaxWidth().height(5.dp)
+                            modifier = Modifier.fillMaxWidth().height(6.dp)
                         )
                         LinearProgressIndicator(
                             progress = { (state.runtime.positionMs.toFloat() / dur).coerceIn(0f, 1f) },
+                            color = ZenflixColors.Primary,
                             trackColor = Color.Transparent,
-                            modifier = Modifier.fillMaxWidth().height(5.dp)
+                            modifier = Modifier.fillMaxWidth().height(6.dp)
                         )
                     }
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(12.dp))
                     val selectedQ = state.runtime.videoQualities.firstOrNull { it.isSelected }
                     val qualityBtnLabel = when {
                         !state.runtime.isAutoQuality && selectedQ != null -> selectedQ.label
@@ -731,11 +783,17 @@ fun TvPlayerContent(
                             .fillMaxWidth()
                             .focusGroup()
                             .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Button(
                             onClick = onTogglePlayPause,
+                            colors = ButtonDefaults.colors(
+                                containerColor = ZenflixColors.Primary,
+                                contentColor = Color.White,
+                                focusedContainerColor = Color.White,
+                                focusedContentColor = Color.Black
+                            ),
                             modifier = Modifier.focusRequester(playBtnFocus)
                         ) {
                             Icon(
@@ -758,36 +816,34 @@ fun TvPlayerContent(
                         4 -> {
                             Spacer(Modifier.height(10.dp))
                             LazyRow(
-                                modifier = Modifier.focusGroup(),
+                                modifier = Modifier
+                                    .focusGroup()
+                                    .zenflixGlass(shape = RoundedCornerShape(12.dp), alpha = 0.82f)
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 item {
-                                    FilterChip(
+                                    TvGlassChip(
+                                        label = if (state.runtime.videoHeight > 0) "Auto (${state.runtime.videoHeight}p)" else "Auto",
                                         selected = state.runtime.isAutoQuality,
-                                        onClick = { onSelectQuality(null); activeDrawer = 0 },
-                                        content = {
-                                            Text(
-                                                if (state.runtime.videoHeight > 0) "Auto (${state.runtime.videoHeight}p)"
-                                                else "Auto"
-                                            )
-                                        }
+                                        onClick = { onSelectQuality(null); activeDrawer = 0 }
                                     )
                                 }
                                 items(state.runtime.videoQualities) { q ->
-                                    FilterChip(
+                                    TvGlassChip(
+                                        label = q.label,
                                         selected = !state.runtime.isAutoQuality && q.isSelected,
-                                        onClick = { onSelectQuality(q); activeDrawer = 0 },
-                                        content = { Text(q.label) }
+                                        onClick = { onSelectQuality(q); activeDrawer = 0 }
                                     )
                                 }
                                 items(
                                     state.sources.filter { it.kind == SourceKind.NATIVE_HLS && it.id != activeSource?.id },
                                     key = { it.id }
                                 ) { src ->
-                                    FilterChip(
+                                    TvGlassChip(
+                                        label = src.label,
                                         selected = false,
-                                        onClick = { onSelectSource(src); activeDrawer = 0 },
-                                        content = { Text(src.label) }
+                                        onClick = { onSelectSource(src); activeDrawer = 0 }
                                     )
                                 }
                             }
@@ -795,31 +851,39 @@ fun TvPlayerContent(
                         1 -> {
                             Spacer(Modifier.height(10.dp))
                             LazyRow(
-                                modifier = Modifier.focusGroup(),
+                                modifier = Modifier
+                                    .focusGroup()
+                                    .zenflixGlass(shape = RoundedCornerShape(12.dp), alpha = 0.82f)
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 items(state.sources, key = { it.id }) { src ->
-                                    FilterChip(
+                                    TvGlassChip(
+                                        label = src.label,
                                         selected = src.id == activeSource?.id,
-                                        onClick = { onSelectSource(src); activeDrawer = 0 },
-                                        content = { Text(src.label) }
+                                        onClick = { onSelectSource(src); activeDrawer = 0 }
                                     )
                                 }
                             }
                         }
                         2 -> {
                             Spacer(Modifier.height(10.dp))
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Column(
+                                modifier = Modifier
+                                    .zenflixGlass(shape = RoundedCornerShape(12.dp), alpha = 0.82f)
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
                                 if (state.runtime.audioTracks.isNotEmpty()) {
                                     LazyRow(
                                         modifier = Modifier.focusGroup(),
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
                                         items(state.runtime.audioTracks) { a ->
-                                            FilterChip(
+                                            TvGlassChip(
+                                                label = "Audio: ${a.label}",
                                                 selected = a.isSelected,
-                                                onClick = { onSelectAudio(a) },
-                                                content = { Text("Audio: ${a.label}") }
+                                                onClick = { onSelectAudio(a) }
                                             )
                                         }
                                     }
@@ -829,17 +893,17 @@ fun TvPlayerContent(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     item {
-                                        FilterChip(
+                                        TvGlassChip(
+                                            label = "Subs: Off",
                                             selected = state.selectedPrimarySub == null,
-                                            onClick = { onSelectSubtitle(null) },
-                                            content = { Text("Subs: Off") }
+                                            onClick = { onSelectSubtitle(null) }
                                         )
                                     }
                                     items(state.subtitles.take(20)) { sub ->
-                                        FilterChip(
+                                        TvGlassChip(
+                                            label = "${sub.label}${if (sub.sdh) " (SDH)" else ""}",
                                             selected = state.selectedPrimarySub?.src == sub.src,
-                                            onClick = { onSelectSubtitle(sub) },
-                                            content = { Text("${sub.label}${if (sub.sdh) " (SDH)" else ""}") }
+                                            onClick = { onSelectSubtitle(sub) }
                                         )
                                     }
                                 }
@@ -848,21 +912,24 @@ fun TvPlayerContent(
                         3 -> {
                             Spacer(Modifier.height(10.dp))
                             LazyRow(
-                                modifier = Modifier.focusGroup(),
+                                modifier = Modifier
+                                    .focusGroup()
+                                    .zenflixGlass(shape = RoundedCornerShape(12.dp), alpha = 0.82f)
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 items(listOf(0.5f, 1.0f, 1.25f, 1.5f, 2.0f)) { spd ->
-                                    FilterChip(
+                                    TvGlassChip(
+                                        label = "${spd}x",
                                         selected = state.runtime.playbackSpeed == spd,
-                                        onClick = { onSelectSpeed(spd) },
-                                        content = { Text("${spd}x") }
+                                        onClick = { onSelectSpeed(spd) }
                                     )
                                 }
                                 items(AspectMode.entries) { mode ->
-                                    FilterChip(
+                                    TvGlassChip(
+                                        label = mode.label,
                                         selected = state.runtime.aspectMode == mode,
-                                        onClick = { onSelectAspect(mode) },
-                                        content = { Text(mode.label) }
+                                        onClick = { onSelectAspect(mode) }
                                     )
                                 }
                             }

@@ -2,42 +2,30 @@ package com.zenflix.tv
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
-import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import androidx.tv.material3.Icon
-import androidx.tv.material3.OutlinedButton
-import androidx.tv.material3.Tab
-import androidx.tv.material3.TabRow
-import androidx.tv.material3.Text
 import com.zenflix.core.database.DeviceProfiler
 import com.zenflix.core.database.ZenflixPrefs
 import com.zenflix.core.model.AppFlavor
@@ -55,14 +43,19 @@ import com.zenflix.core.ui.vm.LibraryViewModel
 import com.zenflix.core.ui.vm.PlayerViewModel
 import com.zenflix.core.ui.vm.SearchViewModel
 import com.zenflix.core.ui.vm.TonightViewModel
+import com.zenflix.tv.ui.LocalTvTopBarClearance
 import com.zenflix.tv.ui.TvBrowseScreen
 import com.zenflix.tv.ui.TvDetailScreen
+import com.zenflix.tv.ui.TvFloatingTopBar
 import com.zenflix.tv.ui.TvHomeScreen
+import com.zenflix.tv.ui.TvNavTab
 import com.zenflix.tv.ui.TvPlayerScreen
 import com.zenflix.tv.ui.TvSearchScreen
 import com.zenflix.tv.ui.TvTonightAndLibraryScreen
 import com.zenflix.tv.ui.rememberTvMetrics
 import dagger.hilt.android.AndroidEntryPoint
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -90,125 +83,96 @@ class TvMainActivity : ComponentActivity() {
                 }
                 ObserveResumeForUpdateInstaller(onResumed = updateVm::onHostResumed)
 
+                val homeVm: HomeViewModel = hiltViewModel()
+                val browseVm: BrowseViewModel = hiltViewModel()
+                val searchVm: SearchViewModel = hiltViewModel()
+                val tonightVm: TonightViewModel = hiltViewModel()
+                val libraryVm: LibraryViewModel = hiltViewModel()
+                val libraryState by libraryVm.uiState.collectAsStateWithLifecycle()
+
                 val navController = rememberNavController()
-                val backStack by navController.currentBackStackEntryAsState()
-                val route = backStack?.destination?.route
+                var currentTab by rememberSaveable { mutableStateOf("tv_home") }
                 val metrics = rememberTvMetrics(LocalConfiguration.current)
+                val hazeState = rememberHazeState(blurEnabled = !isLite)
 
-                val topRoutes = listOf(
-                    "tv_home" to "Home",
-                    "tv_browse" to "Browse",
-                    "tv_search" to "Search",
-                    "tv_library" to "Library & Tonight"
-                )
-                val selectedIdx = topRoutes.indexOfFirst { it.first == route }
+                val topTabs = remember {
+                    listOf(
+                        TvNavTab("tv_home", "Home", ZenflixIcons.Home, ZenflixIcons.HomeFill),
+                        TvNavTab("tv_browse", "Browse", ZenflixIcons.Browse, ZenflixIcons.BrowseFill),
+                        TvNavTab("tv_search", "Search", ZenflixIcons.Search, ZenflixIcons.SearchFill),
+                        TvNavTab("tv_library", "Library & Tonight", ZenflixIcons.Library, ZenflixIcons.LibraryFill)
+                    )
+                }
+                val selectedIdx = topTabs.indexOfFirst { it.route == currentTab }.coerceAtLeast(0)
 
-                Column(
+                Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(ZenflixColors.Background)
                 ) {
-                    if (selectedIdx >= 0) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = metrics.horizontalPadding, vertical = 12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "ZENFLIX",
-                                color = ZenflixColors.Primary,
-                                fontSize = if (metrics.isCompact) 18.sp else 22.sp,
-                                fontWeight = FontWeight.Black,
-                                letterSpacing = 2.sp
-                            )
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                TabRow(selectedTabIndex = selectedIdx) {
-                                    topRoutes.forEachIndexed { idx, (r, label) ->
-                                        Tab(
-                                            selected = selectedIdx == idx,
-                                            onFocus = {},
-                                            onClick = {
-                                                navController.navigate(r) {
-                                                    popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                                                    launchSingleTop = true
-                                                    restoreState = true
-                                                }
-                                            }
-                                        ) {
-                                            Text(
-                                                text = label,
-                                                modifier = Modifier.padding(
-                                                    horizontal = if (metrics.isCompact) 12.dp else 16.dp,
-                                                    vertical = 8.dp
-                                                )
-                                            )
-                                        }
-                                    }
-                                }
-                                updateState.latestInfo?.let { info ->
-                                    OutlinedButton(onClick = updateVm::openAvailableUpdateDialog) {
-                                        Box {
-                                            Icon(
-                                                imageVector = ZenflixIcons.UpdateAvailable,
-                                                contentDescription = "Update ${info.versionTag}",
-                                                tint = ZenflixColors.Secondary,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                            Box(
-                                                modifier = Modifier
-                                                    .align(Alignment.TopEnd)
-                                                    .size(7.dp)
-                                                    .clip(CircleShape)
-                                                    .background(ZenflixColors.Primary)
-                                            )
-                                        }
-                                        Spacer(Modifier.width(6.dp))
-                                        Text(info.versionTag, fontSize = 12.sp)
-                                    }
-                                }
-                            }
-                        }
-                    }
-
                     NavHost(
                         navController = navController,
-                        startDestination = "tv_home",
-                        modifier = Modifier.weight(1f)
+                        startDestination = "tv_tabs",
+                        modifier = Modifier.fillMaxSize()
                     ) {
-                        composable("tv_home") {
-                            val vm: HomeViewModel = hiltViewModel()
-                            TvHomeScreen(
-                                vm = vm,
-                                onOpenTitle = { id -> navController.navigate("tv_detail/$id") },
-                                onPlayTitle = { id, s, e -> navController.navigate("tv_player/$id/${s ?: 0}/${e ?: 0}") }
-                            )
-                        }
-                        composable("tv_browse") {
-                            val vm: BrowseViewModel = hiltViewModel()
-                            TvBrowseScreen(vm = vm, onOpenTitle = { id -> navController.navigate("tv_detail/$id") })
-                        }
-                        composable("tv_search") {
-                            val vm: SearchViewModel = hiltViewModel()
-                            TvSearchScreen(vm = vm, onOpenTitle = { id -> navController.navigate("tv_detail/$id") })
-                        }
-                        composable("tv_library") {
-                            val tonightVm: TonightViewModel = hiltViewModel()
-                            val libraryVm: LibraryViewModel = hiltViewModel()
-                            TvTonightAndLibraryScreen(
-                                tonightVm = tonightVm,
-                                libraryVm = libraryVm,
-                                onOpenTitle = { id -> navController.navigate("tv_detail/$id") },
-                                updateState = updateState,
-                                onCheckUpdates = {
-                                    updateVm.checkForUpdatesManual(
-                                        currentVersionName = BuildConfig.VERSION_NAME,
-                                        flavor = AppFlavor.TV
-                                    )
+                        composable("tv_tabs") {
+                            BackHandler(enabled = currentTab != "tv_home") {
+                                currentTab = "tv_home"
+                            }
+
+                            Box(modifier = Modifier.fillMaxSize()) {
+                                CompositionLocalProvider(LocalTvTopBarClearance provides metrics.topBarClearance) {
+                                    InstantTvTabContainer(
+                                        currentTab = currentTab,
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .hazeSource(state = hazeState)
+                                    ) { tabRoute ->
+                                        when (tabRoute) {
+                                            "tv_home" -> TvHomeScreen(
+                                                vm = homeVm,
+                                                onOpenTitle = { id -> navController.navigate("tv_detail/$id") },
+                                                onPlayTitle = { id, s, e -> navController.navigate("tv_player/$id/${s ?: 0}/${e ?: 0}") }
+                                            )
+                                            "tv_browse" -> TvBrowseScreen(
+                                                vm = browseVm,
+                                                onOpenTitle = { id -> navController.navigate("tv_detail/$id") }
+                                            )
+                                            "tv_search" -> TvSearchScreen(
+                                                vm = searchVm,
+                                                onOpenTitle = { id -> navController.navigate("tv_detail/$id") }
+                                            )
+                                            "tv_library" -> TvTonightAndLibraryScreen(
+                                                tonightVm = tonightVm,
+                                                libraryVm = libraryVm,
+                                                onOpenTitle = { id -> navController.navigate("tv_detail/$id") },
+                                                updateState = updateState,
+                                                onCheckUpdates = {
+                                                    updateVm.checkForUpdatesManual(
+                                                        currentVersionName = BuildConfig.VERSION_NAME,
+                                                        flavor = AppFlavor.TV
+                                                    )
+                                                }
+                                            )
+                                        }
+                                    }
                                 }
-                            )
+
+                                TvFloatingTopBar(
+                                    tabs = topTabs,
+                                    selectedIdx = selectedIdx,
+                                    activeProfile = libraryState.activeProfile,
+                                    updateState = updateState,
+                                    hazeState = hazeState,
+                                    metrics = metrics,
+                                    onSelectTab = { route -> currentTab = route },
+                                    onOpenProfiles = { currentTab = "tv_library" },
+                                    onOpenUpdateDialog = updateVm::openAvailableUpdateDialog,
+                                    modifier = Modifier.align(Alignment.TopCenter)
+                                )
+                            }
                         }
+
                         composable(
                             route = "tv_detail/{titleId}",
                             arguments = listOf(navArgument("titleId") { type = NavType.StringType })
@@ -221,6 +185,7 @@ class TvMainActivity : ComponentActivity() {
                                 onOpenTitle = { id -> navController.navigate("tv_detail/$id") }
                             )
                         }
+
                         composable(
                             route = "tv_player/{titleId}/{season}/{episode}",
                             arguments = listOf(
@@ -233,17 +198,31 @@ class TvMainActivity : ComponentActivity() {
                             TvPlayerScreen(vm = vm, onBack = { navController.popBackStack() })
                         }
                     }
-                }
 
-                TvAppUpdateDialog(
-                    state = updateState,
-                    onDownload = updateVm::startDownload,
-                    onSkip = updateVm::skipVersion,
-                    onOpenInstallPermission = updateVm::openInstallPermissionSettings,
-                    onInstallReady = updateVm::triggerReadyInstall,
-                    onDismiss = updateVm::dismissDialog
-                )
+                    TvAppUpdateDialog(
+                        state = updateState,
+                        onDownload = updateVm::startDownload,
+                        onSkip = updateVm::skipVersion,
+                        onOpenInstallPermission = updateVm::openInstallPermissionSettings,
+                        onInstallReady = updateVm::triggerReadyInstall,
+                        onDismiss = updateVm::dismissDialog
+                    )
+                }
             }
+        }
+    }
+}
+
+@Composable
+private fun InstantTvTabContainer(
+    currentTab: String,
+    modifier: Modifier = Modifier,
+    content: @Composable (String) -> Unit
+) {
+    val stateHolder = rememberSaveableStateHolder()
+    Box(modifier = modifier) {
+        stateHolder.SaveableStateProvider(key = currentTab) {
+            content(currentTab)
         }
     }
 }

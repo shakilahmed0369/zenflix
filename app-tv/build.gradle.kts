@@ -113,6 +113,7 @@ dependencies {
     implementation(libs.androidx.hilt.navigation.compose)
     implementation(libs.androidx.profileinstaller)
     implementation(libs.androidx.tv.material)
+    implementation(libs.haze)
 
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)

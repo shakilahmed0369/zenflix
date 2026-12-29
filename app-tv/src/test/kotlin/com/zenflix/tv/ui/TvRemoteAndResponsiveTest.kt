@@ -2,9 +2,13 @@ package com.zenflix.tv.ui
 
 import android.app.Application
 import android.content.pm.PackageManager
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -40,8 +44,12 @@ import com.zenflix.core.player.PlayerRuntimeState
 import com.zenflix.core.player.ResolvedPlayableSource
 import com.zenflix.core.player.SourceKind
 import com.zenflix.core.player.VideoQualityOption
+import com.zenflix.core.ui.icons.ZenflixIcons
 import com.zenflix.core.ui.theme.ZenflixTheme
+import com.zenflix.core.ui.vm.AppUpdateUiState
 import com.zenflix.core.ui.vm.BrowseUiState
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import com.zenflix.core.ui.vm.DetailUiState
 import com.zenflix.core.ui.vm.HomeUiState
 import com.zenflix.core.ui.vm.LibraryUiState
@@ -416,5 +424,50 @@ class TvRemoteAndResponsiveTest {
         assertTrue(retried)
         composeRule.onNodeWithText("Exit").pressRemoteSelect()
         assertTrue(backed)
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-xhdpi")
+    fun tvFloatingTopBar_rendersTabsProfileAndSkeletons() {
+        var selectedTab = "tv_home"
+        var openedProfiles = false
+        val tabs = listOf(
+            TvNavTab("tv_home", "Home", ZenflixIcons.Home, ZenflixIcons.HomeFill),
+            TvNavTab("tv_browse", "Browse", ZenflixIcons.Browse, ZenflixIcons.BrowseFill),
+            TvNavTab("tv_search", "Search", ZenflixIcons.Search, ZenflixIcons.SearchFill),
+            TvNavTab("tv_library", "Library & Tonight", ZenflixIcons.Library, ZenflixIcons.LibraryFill)
+        )
+
+        composeRule.setContent {
+            ZenflixTheme {
+                val hazeState = rememberHazeState(blurEnabled = true)
+                val metrics = rememberTvMetrics()
+                Column(Modifier.fillMaxSize()) {
+                    Box(Modifier.weight(1f).hazeSource(hazeState)) {
+                        TvHomeSkeleton(metrics = metrics)
+                    }
+                    TvFloatingTopBar(
+                        tabs = tabs,
+                        selectedIdx = 0,
+                        activeProfile = UserProfile("main", "Me", 357),
+                        updateState = AppUpdateUiState(),
+                        hazeState = hazeState,
+                        metrics = metrics,
+                        onSelectTab = { selectedTab = it },
+                        onOpenProfiles = { openedProfiles = true },
+                        onOpenUpdateDialog = {}
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("ZENFLIX").assertIsDisplayed()
+        composeRule.onNodeWithText("Home").assertIsDisplayed()
+        composeRule.onNodeWithText("Browse").assertIsDisplayed().pressRemoteSelect()
+        assertEquals("tv_browse", selectedTab)
+
+        composeRule.onNodeWithText("Me").assertIsDisplayed().pressRemoteSelect()
+        assertTrue(openedProfiles)
     }
 }
