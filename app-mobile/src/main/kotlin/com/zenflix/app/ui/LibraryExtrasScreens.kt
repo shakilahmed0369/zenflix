@@ -34,7 +34,10 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
@@ -79,6 +82,7 @@ import com.zenflix.core.network.ImageUrlResolver
 import com.zenflix.core.ui.components.BadgePill
 import com.zenflix.core.ui.components.PosterCard
 import com.zenflix.core.ui.theme.ZenflixColors
+import com.zenflix.core.ui.vm.AppUpdateUiState
 import com.zenflix.core.ui.vm.FranchisesViewModel
 import com.zenflix.core.ui.vm.LibraryViewModel
 import com.zenflix.core.ui.vm.ScheduleViewModel
@@ -92,7 +96,10 @@ import java.util.Locale
 fun MobileLibraryScreen(
     vm: LibraryViewModel,
     onOpenTitle: (String) -> Unit,
-    onPlayOffline: (String) -> Unit
+    onPlayOffline: (String) -> Unit,
+    updateState: AppUpdateUiState = AppUpdateUiState(),
+    onCheckUpdates: () -> Unit = {},
+    onOpenUpdate: () -> Unit = {}
 ) {
     val state by vm.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -136,23 +143,43 @@ fun MobileLibraryScreen(
             Text("Library & Local Data", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(ZenflixColors.SurfaceElevated)
-                    .clickable { showProfileDialog = true }
-                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(22.dp)
-                        .clip(CircleShape)
-                        .background(Color.hsl(state.activeProfile.avatarHue.toFloat(), 0.6f, 0.45f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(state.activeProfile.name.take(1).uppercase(), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                if (updateState.latestInfo != null) {
+                    IconButton(onClick = onOpenUpdate) {
+                        BadgedBox(
+                            badge = {
+                                Badge(containerColor = ZenflixColors.Primary)
+                            }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.SystemUpdate,
+                                contentDescription = "Update ${updateState.latestInfo?.versionTag} available",
+                                tint = ZenflixColors.Secondary
+                            )
+                        }
+                    }
                 }
-                Spacer(Modifier.width(6.dp))
-                Text(state.activeProfile.name, color = Color.White, fontSize = 12.sp)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(ZenflixColors.SurfaceElevated)
+                        .clickable { showProfileDialog = true }
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(22.dp)
+                            .clip(CircleShape)
+                            .background(Color.hsl(state.activeProfile.avatarHue.toFloat(), 0.6f, 0.45f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(state.activeProfile.name.take(1).uppercase(), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    Text(state.activeProfile.name, color = Color.White, fontSize = 12.sp)
+                }
             }
         }
 
@@ -371,6 +398,32 @@ fun MobileLibraryScreen(
                             }
                             OutlinedButton(onClick = { importLauncher.launch(arrayOf("application/json")) }, modifier = Modifier.weight(1f)) {
                                 Text("Import JSON", color = Color.White)
+                            }
+                        }
+                    }
+                    item {
+                        Text("App Version & Updates", color = ZenflixColors.Secondary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        Spacer(Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(ZenflixColors.Surface)
+                                .padding(12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Zenflix v${updateState.currentVersion}", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                                updateState.statusText?.let { status ->
+                                    Text(status, color = ZenflixColors.OnSurfaceMuted, fontSize = 12.sp)
+                                }
+                            }
+                            OutlinedButton(
+                                onClick = onCheckUpdates,
+                                enabled = !updateState.isChecking
+                            ) {
+                                Text(if (updateState.isChecking) "Checking..." else "Check for Updates", color = Color.White, fontSize = 12.sp)
                             }
                         }
                     }

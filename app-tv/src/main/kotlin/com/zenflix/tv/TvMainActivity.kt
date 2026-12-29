@@ -5,14 +5,23 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -26,14 +35,20 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import androidx.tv.material3.Icon
+import androidx.tv.material3.OutlinedButton
 import androidx.tv.material3.Tab
 import androidx.tv.material3.TabRow
 import androidx.tv.material3.Text
 import com.zenflix.core.database.DeviceProfiler
 import com.zenflix.core.database.ZenflixPrefs
+import com.zenflix.core.model.AppFlavor
 import com.zenflix.core.model.PlayerSettingsPrefs
+import com.zenflix.core.ui.components.ObserveResumeForUpdateInstaller
+import com.zenflix.core.ui.components.TvAppUpdateDialog
 import com.zenflix.core.ui.theme.ZenflixColors
 import com.zenflix.core.ui.theme.ZenflixTheme
+import com.zenflix.core.ui.vm.AppUpdateViewModel
 import com.zenflix.core.ui.vm.BrowseViewModel
 import com.zenflix.core.ui.vm.DetailViewModel
 import com.zenflix.core.ui.vm.HomeViewModel
@@ -65,6 +80,17 @@ class TvMainActivity : ComponentActivity() {
             val isLite = deviceProfiler.shouldUseLiteEffects(settings.liteGraphicsMode)
 
             ZenflixTheme(isLiteMode = isLite) {
+                val updateVm: AppUpdateViewModel = hiltViewModel()
+                val updateState by updateVm.uiState.collectAsStateWithLifecycle()
+
+                LaunchedEffect(Unit) {
+                    updateVm.initAutoCheck(
+                        currentVersionName = BuildConfig.VERSION_NAME,
+                        flavor = AppFlavor.TV
+                    )
+                }
+                ObserveResumeForUpdateInstaller(onResumed = updateVm::onHostResumed)
+
                 val navController = rememberNavController()
                 val backStack by navController.currentBackStackEntryAsState()
                 val route = backStack?.destination?.route
@@ -98,26 +124,49 @@ class TvMainActivity : ComponentActivity() {
                                 fontWeight = FontWeight.Black,
                                 letterSpacing = 2.sp
                             )
-                            TabRow(selectedTabIndex = selectedIdx) {
-                                topRoutes.forEachIndexed { idx, (r, label) ->
-                                    Tab(
-                                        selected = selectedIdx == idx,
-                                        onFocus = {},
-                                        onClick = {
-                                            navController.navigate(r) {
-                                                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                                                launchSingleTop = true
-                                                restoreState = true
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                TabRow(selectedTabIndex = selectedIdx) {
+                                    topRoutes.forEachIndexed { idx, (r, label) ->
+                                        Tab(
+                                            selected = selectedIdx == idx,
+                                            onFocus = {},
+                                            onClick = {
+                                                navController.navigate(r) {
+                                                    popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                                                    launchSingleTop = true
+                                                    restoreState = true
+                                                }
                                             }
-                                        }
-                                    ) {
-                                        Text(
-                                            text = label,
-                                            modifier = Modifier.padding(
-                                                horizontal = if (metrics.isCompact) 12.dp else 16.dp,
-                                                vertical = 8.dp
+                                        ) {
+                                            Text(
+                                                text = label,
+                                                modifier = Modifier.padding(
+                                                    horizontal = if (metrics.isCompact) 12.dp else 16.dp,
+                                                    vertical = 8.dp
+                                                )
                                             )
-                                        )
+                                        }
+                                    }
+                                }
+                                updateState.latestInfo?.let { info ->
+                                    OutlinedButton(onClick = updateVm::openAvailableUpdateDialog) {
+                                        Box {
+                                            Icon(
+                                                imageVector = Icons.Filled.SystemUpdate,
+                                                contentDescription = "Update ${info.versionTag}",
+                                                tint = ZenflixColors.Secondary,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .align(Alignment.TopEnd)
+                                                    .size(7.dp)
+                                                    .clip(CircleShape)
+                                                    .background(ZenflixColors.Primary)
+                                            )
+                                        }
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(info.versionTag, fontSize = 12.sp)
                                     }
                                 }
                             }
@@ -151,7 +200,14 @@ class TvMainActivity : ComponentActivity() {
                             TvTonightAndLibraryScreen(
                                 tonightVm = tonightVm,
                                 libraryVm = libraryVm,
-                                onOpenTitle = { id -> navController.navigate("tv_detail/$id") }
+                                onOpenTitle = { id -> navController.navigate("tv_detail/$id") },
+                                updateState = updateState,
+                                onCheckUpdates = {
+                                    updateVm.checkForUpdatesManual(
+                                        currentVersionName = BuildConfig.VERSION_NAME,
+                                        flavor = AppFlavor.TV
+                                    )
+                                }
                             )
                         }
                         composable(
@@ -179,6 +235,15 @@ class TvMainActivity : ComponentActivity() {
                         }
                     }
                 }
+
+                TvAppUpdateDialog(
+                    state = updateState,
+                    onDownload = updateVm::startDownload,
+                    onSkip = updateVm::skipVersion,
+                    onOpenInstallPermission = updateVm::openInstallPermissionSettings,
+                    onInstallReady = updateVm::triggerReadyInstall,
+                    onDismiss = updateVm::dismissDialog
+                )
             }
         }
     }

@@ -81,6 +81,7 @@ import com.zenflix.core.ui.components.BadgePill
 import com.zenflix.core.ui.theme.LocalLiteMode
 import com.zenflix.core.ui.theme.ZenflixColors
 import com.zenflix.core.ui.theme.parseHexColorOrDefault
+import com.zenflix.core.ui.vm.AppUpdateUiState
 import com.zenflix.core.ui.vm.BrowseUiState
 import com.zenflix.core.ui.vm.BrowseViewModel
 import com.zenflix.core.ui.vm.HomeUiState
@@ -866,7 +867,9 @@ fun TvSearchContent(
 fun TvTonightAndLibraryScreen(
     tonightVm: TonightViewModel,
     libraryVm: LibraryViewModel,
-    onOpenTitle: (String) -> Unit
+    onOpenTitle: (String) -> Unit,
+    updateState: AppUpdateUiState = AppUpdateUiState(),
+    onCheckUpdates: () -> Unit = {}
 ) {
     val tState by tonightVm.uiState.collectAsStateWithLifecycle()
     val lState by libraryVm.uiState.collectAsStateWithLifecycle()
@@ -878,7 +881,9 @@ fun TvTonightAndLibraryScreen(
         onRollPicks = tonightVm::rollPicks,
         onSwitchProfile = libraryVm::switchProfile,
         onSetLiteMode = libraryVm::setLiteMode,
-        onOpenTitle = onOpenTitle
+        onOpenTitle = onOpenTitle,
+        updateState = updateState,
+        onCheckUpdates = onCheckUpdates
     )
 }
 
@@ -892,7 +897,9 @@ fun TvTonightAndLibraryContent(
     onRollPicks: () -> Unit,
     onSwitchProfile: (String) -> Unit,
     onSetLiteMode: (LiteGraphicsMode) -> Unit,
-    onOpenTitle: (String) -> Unit
+    onOpenTitle: (String) -> Unit,
+    updateState: AppUpdateUiState = AppUpdateUiState(),
+    onCheckUpdates: () -> Unit = {}
 ) {
     val metrics = rememberTvMetrics()
 
@@ -1005,6 +1012,32 @@ fun TvTonightAndLibraryContent(
                         onClick = { onSetLiteMode(mode) },
                         content = { Text(mode.label) }
                     )
+                }
+            }
+        }
+
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "App Version: v${updateState.currentVersion}",
+                        color = Color.White,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    updateState.statusText?.let { status ->
+                        Text(status, color = ZenflixColors.OnSurfaceMuted, fontSize = 13.sp)
+                    }
+                }
+                Button(
+                    onClick = onCheckUpdates,
+                    enabled = !updateState.isChecking
+                ) {
+                    Text(if (updateState.isChecking) "Checking..." else "Check for Updates")
                 }
             }
         }

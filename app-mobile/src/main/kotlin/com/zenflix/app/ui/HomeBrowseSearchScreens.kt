@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
@@ -74,6 +75,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import com.zenflix.core.model.AppUpdateInfo
 import com.zenflix.core.model.HomeRail
 import com.zenflix.core.model.TitleCard
 import com.zenflix.core.network.ImageUrlResolver
@@ -99,7 +101,9 @@ fun MobileHomeScreen(
     onPlayTitle: (String, Int?, Int?) -> Unit,
     onOpenBrowseCategory: (type: String, cat: String, genre: String) -> Unit,
     onOpenProfiles: () -> Unit,
-    onOpenSearch: () -> Unit
+    onOpenSearch: () -> Unit,
+    availableUpdate: AppUpdateInfo? = null,
+    onOpenUpdate: () -> Unit = {}
 ) {
     val state by vm.uiState.collectAsStateWithLifecycle()
     val isLite = LocalLiteMode.current
@@ -155,6 +159,21 @@ fun MobileHomeScreen(
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (availableUpdate != null) {
+                        IconButton(onClick = onOpenUpdate) {
+                            BadgedBox(
+                                badge = {
+                                    Badge(containerColor = ZenflixColors.Primary)
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.SystemUpdate,
+                                    contentDescription = "Update ${availableUpdate.versionTag} available",
+                                    tint = ZenflixColors.Secondary
+                                )
+                            }
+                        }
+                    }
                     IconButton(onClick = onOpenSearch) {
                         Icon(Icons.Filled.Search, contentDescription = "Search", tint = ZenflixColors.OnSurface)
                     }

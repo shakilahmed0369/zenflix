@@ -21,6 +21,7 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -42,8 +43,12 @@ import com.zenflix.app.ui.MobilePlayerScreen
 import com.zenflix.app.ui.MobileSearchScreen
 import com.zenflix.core.database.DeviceProfiler
 import com.zenflix.core.database.ZenflixPrefs
+import com.zenflix.core.model.AppFlavor
+import com.zenflix.core.ui.components.MobileAppUpdateDialog
+import com.zenflix.core.ui.components.ObserveResumeForUpdateInstaller
 import com.zenflix.core.ui.theme.ZenflixColors
 import com.zenflix.core.ui.theme.ZenflixTheme
+import com.zenflix.core.ui.vm.AppUpdateViewModel
 import com.zenflix.core.ui.vm.BrowseViewModel
 import com.zenflix.core.ui.vm.DetailViewModel
 import com.zenflix.core.ui.vm.FranchisesViewModel
@@ -77,6 +82,17 @@ class MainActivity : ComponentActivity() {
             val isLite = deviceProfiler.shouldUseLiteEffects(settings.liteGraphicsMode)
 
             ZenflixTheme(isLiteMode = isLite) {
+                val updateVm: AppUpdateViewModel = hiltViewModel()
+                val updateState by updateVm.uiState.collectAsStateWithLifecycle()
+
+                LaunchedEffect(Unit) {
+                    updateVm.initAutoCheck(
+                        currentVersionName = BuildConfig.VERSION_NAME,
+                        flavor = AppFlavor.MOBILE
+                    )
+                }
+                ObserveResumeForUpdateInstaller(onResumed = updateVm::onHostResumed)
+
                 val navController = rememberNavController()
                 val backStackEntry by navController.currentBackStackEntryAsState()
                 val currentRoute = backStackEntry?.destination?.route
@@ -130,7 +146,9 @@ class MainActivity : ComponentActivity() {
                                     navController.navigate("browse?type=$type&cat=$cat&genre=$genre")
                                 },
                                 onOpenProfiles = { navController.navigate("library") },
-                                onOpenSearch = { navController.navigate("search") }
+                                onOpenSearch = { navController.navigate("search") },
+                                availableUpdate = updateState.latestInfo,
+                                onOpenUpdate = updateVm::openAvailableUpdateDialog
                             )
                         }
 
@@ -190,7 +208,15 @@ class MainActivity : ComponentActivity() {
                             MobileLibraryScreen(
                                 vm = vm,
                                 onOpenTitle = { id -> navController.navigate("detail/$id") },
-                                onPlayOffline = { id -> navController.navigate("player/$id/0/0") }
+                                onPlayOffline = { id -> navController.navigate("player/$id/0/0") },
+                                updateState = updateState,
+                                onCheckUpdates = {
+                                    updateVm.checkForUpdatesManual(
+                                        currentVersionName = BuildConfig.VERSION_NAME,
+                                        flavor = AppFlavor.MOBILE
+                                    )
+                                },
+                                onOpenUpdate = updateVm::openAvailableUpdateDialog
                             )
                         }
 
@@ -227,6 +253,15 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
+
+                MobileAppUpdateDialog(
+                    state = updateState,
+                    onDownload = updateVm::startDownload,
+                    onSkip = updateVm::skipVersion,
+                    onOpenInstallPermission = updateVm::openInstallPermissionSettings,
+                    onInstallReady = updateVm::triggerReadyInstall,
+                    onDismiss = updateVm::dismissDialog
+                )
             }
         }
     }

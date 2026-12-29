@@ -49,9 +49,12 @@ object NetworkModule {
                         "https://embed.beamcube.top/"
                     host.contains("ani.pm") || host.contains("settlar") ->
                         "https://ani.pm/"
+                    host.contains("github") -> null
                     else -> "https://fli.cx/"
                 }
-                builder.header("Referer", referer)
+                if (referer != null) {
+                    builder.header("Referer", referer)
+                }
             }
             chain.proceed(builder.build())
         }

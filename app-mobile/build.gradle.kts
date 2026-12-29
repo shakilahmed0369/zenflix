@@ -8,6 +8,13 @@ plugins {
     alias(libs.plugins.hilt)
 }
 
+val versionPropsFile = rootProject.file("version.properties")
+val versionProps = Properties().apply {
+    if (versionPropsFile.exists()) {
+        versionPropsFile.inputStream().use(::load)
+    }
+}
+
 android {
     namespace = "com.zenflix.app"
     compileSdk = 35
@@ -16,8 +23,10 @@ android {
         applicationId = "com.zenflix.app"
         minSdk = 21
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = (findProperty("VERSION_CODE")?.toString()
+            ?: versionProps.getProperty("VERSION_CODE", "1")).toInt()
+        versionName = (findProperty("VERSION_NAME")?.toString()
+            ?: versionProps.getProperty("VERSION_NAME", "1.0.0"))
 
         vectorDrawables {
             useSupportLibrary = true

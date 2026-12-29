@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.zenflix.core.model.AspectMode
@@ -45,6 +46,16 @@ class ZenflixPrefs @Inject constructor(
         val LITE_GRAPHICS = stringPreferencesKey("lite_graphics")
         val SPOILER_GUARD = booleanPreferencesKey("spoiler_guard")
         val EPISODE_ROWS = booleanPreferencesKey("episode_rows")
+        val LAST_UPDATE_CHECK_MS = longPreferencesKey("last_update_check_ms")
+        val SKIPPED_UPDATE_TAG = stringPreferencesKey("skipped_update_tag")
+    }
+
+    val lastUpdateCheckMs: Flow<Long> = context.zenflixDataStore.data.map {
+        it[Keys.LAST_UPDATE_CHECK_MS] ?: 0L
+    }
+
+    val skippedUpdateTag: Flow<String?> = context.zenflixDataStore.data.map {
+        it[Keys.SKIPPED_UPDATE_TAG]?.takeIf { tag -> tag.isNotBlank() }
     }
 
     val activeProfileId: Flow<String> = context.zenflixDataStore.data.map {
@@ -82,6 +93,20 @@ class ZenflixPrefs @Inject constructor(
 
     suspend fun setActiveProfileId(profileId: String) {
         context.zenflixDataStore.edit { it[Keys.ACTIVE_PROFILE_ID] = profileId }
+    }
+
+    suspend fun markUpdateChecked(timestampMs: Long) {
+        context.zenflixDataStore.edit { it[Keys.LAST_UPDATE_CHECK_MS] = timestampMs }
+    }
+
+    suspend fun setSkippedUpdateTag(tag: String?) {
+        context.zenflixDataStore.edit { prefs ->
+            if (tag.isNullOrBlank()) {
+                prefs.remove(Keys.SKIPPED_UPDATE_TAG)
+            } else {
+                prefs[Keys.SKIPPED_UPDATE_TAG] = tag
+            }
+        }
     }
 
     suspend fun updateSettings(transform: (PlayerSettingsPrefs) -> PlayerSettingsPrefs) {
