@@ -10,3 +10,6 @@
 }
 -keep class kotlinx.coroutines.** { *; }
 -dontwarn org.jsoup.**
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
+}
