@@ -114,7 +114,12 @@ data class PlayerSettingsPrefs(
     val captionStyle: CaptionStylePrefs = CaptionStylePrefs(),
     val liteGraphicsMode: LiteGraphicsMode = LiteGraphicsMode.AUTO,
     val spoilerGuardEnabled: Boolean = false,
-    val episodeRowsMode: Boolean = false
+    val episodeRowsMode: Boolean = false,
+    val disabledAnimeProviders: Set<String> = emptySet(),
+    val preferredAnimeProvider: String? = null,
+    val allowAdultAnimeSources: Boolean = false,
+    val kartoonsAccountToken: String = "",
+    val riftFirebaseApiKey: String = ""
 )
 
 @Serializable

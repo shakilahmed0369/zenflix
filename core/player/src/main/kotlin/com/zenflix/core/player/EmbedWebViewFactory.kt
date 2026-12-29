@@ -36,7 +36,35 @@ object EmbedWebViewFactory {
         "settlar.io",
         "cinesrc.st",
         "starlantern.top",
-        "rentasolarpanel.top"
+        "rentasolarpanel.top",
+        "megaplay.buzz",
+        "hianimes.re",
+        "flixcloud.cc",
+        "kwik.cx",
+        "otakuvid.online",
+        "bibiemb.xyz",
+        "vibeplayer.net",
+        "abyssplayer.com",
+        "vidmoly.to",
+        "vidmoly.net",
+        "emturbovid.com",
+        "gdmirrorbot.nl",
+        "toonstream.co",
+        "ok.ru",
+        "dailymotion.com",
+        "rumble.com",
+        "codedew.com",
+        "anikai.cc",
+        "anikai.to",
+        "anineko.to",
+        "animegg.org",
+        "yourupload.com",
+        "mp4upload.com",
+        "streamtape.com",
+        "rubystm.com",
+        "vidcloud.co",
+        "filemoon.sx",
+        "streamwish.to"
     ) + VidSrcApiClient.VID_SRC_DOMAINS
 
     // Trusted CDN/font/script/image hosts used by the embed players themselves.
@@ -91,7 +119,8 @@ object EmbedWebViewFactory {
         return host.isNotEmpty() && isVidSrcHost(host)
     }
 
-    fun requestHeadersFor(embedUrl: String): Map<String, String> {
+    fun requestHeadersFor(embedUrl: String, customHeaders: Map<String, String> = emptyMap()): Map<String, String> {
+        if (customHeaders.isNotEmpty()) return customHeaders
         val host = runCatching { Uri.parse(embedUrl).host }.getOrNull()?.lowercase().orEmpty()
         val referer = if (host.isNotEmpty() && isVidSrcHost(host)) {
             "https://$host/"
@@ -204,12 +233,15 @@ object EmbedWebViewFactory {
         context: Context,
         embedUrl: String,
         startPositionMs: Long = 0L,
+        customHeaders: Map<String, String> = emptyMap(),
         onStreamSniffed: (url: String, referer: String?, isHls: Boolean) -> Unit,
         onProgress: (positionMs: Long, durationMs: Long) -> Unit = { _, _ -> }
     ): WebView {
         val embedHost = runCatching { Uri.parse(embedUrl).host }.getOrNull()?.lowercase().orEmpty()
         val vidSrcMode = embedHost.isNotEmpty() && isVidSrcHost(embedHost)
-        val trustedPlayerHosts = Collections.synchronizedSet(mutableSetOf<String>())
+        val trustedPlayerHosts = Collections.synchronizedSet(mutableSetOf<String>().apply {
+            if (embedHost.isNotBlank()) add(embedHost)
+        })
         val trustedDataHosts = Collections.synchronizedSet(mutableSetOf<String>())
         val activeVidSrcReferer = AtomicReference(if (vidSrcMode) "https://$embedHost/" else null)
         val sniffedOnce = AtomicBoolean(false)
@@ -385,8 +417,12 @@ object EmbedWebViewFactory {
                         post { onStreamSniffed(urlStr, null, true) }
                     }
 
-                    // Strict sub-resource filtering: only allow verified player domains OR direct video/caption streams
-                    val allowed = isAllowedPlayerHost(host) || isMediaOrSubtitleAsset(urlStr) || isMediaOrSubtitleAsset(path)
+                    // Strict sub-resource filtering: allow verified/initial player domains OR direct video/caption streams
+                    val allowed = isAllowedPlayerHost(host) ||
+                        trustedPlayerHosts.contains(host) ||
+                        isAllowedAssetHost(host) ||
+                        isMediaOrSubtitleAsset(urlStr) ||
+                        isMediaOrSubtitleAsset(path)
                     if (!allowed) {
                         return emptyWebResponse()
                     }
@@ -531,7 +567,7 @@ object EmbedWebViewFactory {
                 }
             }
 
-            loadUrl(embedUrl, requestHeadersFor(embedUrl))
+            loadUrl(embedUrl, requestHeadersFor(embedUrl, customHeaders))
         }
     }
 

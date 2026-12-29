@@ -85,9 +85,11 @@ import androidx.tv.material3.OutlinedButtonDefaults
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
+import com.zenflix.core.model.AnimeProviderCatalog
 import com.zenflix.core.model.BrowseFilter
 import com.zenflix.core.model.HomeRail
 import com.zenflix.core.model.LiteGraphicsMode
+import com.zenflix.core.model.PlayerSettingsPrefs
 import com.zenflix.core.network.ImageUrlResolver
 import com.zenflix.core.ui.components.BadgePill
 import com.zenflix.core.ui.components.profileAvatarColor
@@ -1623,6 +1625,7 @@ fun TvTonightAndLibraryScreen(
         onRollPicks = tonightVm::rollPicks,
         onSwitchProfile = libraryVm::switchProfile,
         onSetLiteMode = libraryVm::setLiteMode,
+        onUpdateSettings = libraryVm::updateSettings,
         onOpenTitle = onOpenTitle,
         updateState = updateState,
         onCheckUpdates = onCheckUpdates,
@@ -1645,7 +1648,8 @@ fun TvTonightAndLibraryContent(
     updateState: AppUpdateUiState = AppUpdateUiState(),
     onCheckUpdates: () -> Unit = {},
     moveDownToContentNonce: Int = 0,
-    onMoveUpToTopBar: () -> Unit = {}
+    onMoveUpToTopBar: () -> Unit = {},
+    onUpdateSettings: ((PlayerSettingsPrefs) -> PlayerSettingsPrefs) -> Unit = {}
 ) {
     val metrics = rememberTvMetrics()
     val topBarClearance = LocalTvTopBarClearance.current
@@ -2037,7 +2041,93 @@ fun TvTonightAndLibraryContent(
                 }
             }
 
-            // Index 4: App Version & Updates
+            // Index 4: Anime Sources & Preferences
+            item {
+                val includeAdult = libraryState.settings.allowAdultAnimeSources && !libraryState.activeProfile.isKids
+                val providers = remember(includeAdult) { AnimeProviderCatalog.selectableProviders(includeAdult) }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .zenflixGlass(
+                            shape = RoundedCornerShape(18.dp),
+                            alpha = 0.74f
+                        )
+                        .padding(20.dp)
+                ) {
+                    Text(
+                        text = "Anime Sources & Playback (${providers.count { it.id !in libraryState.settings.disabledAnimeProviders }}/${providers.size} active)",
+                        color = Color.White,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    CompositionLocalProvider(LocalBringIntoViewSpec provides TvViewportBringIntoViewSpec) {
+                        LazyRow(
+                            modifier = Modifier.focusGroup(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            item {
+                                TvGlassChip(
+                                    label = "Prefer Dub: ${if (libraryState.settings.preferDubForAnime) "ON" else "OFF"}",
+                                    selected = libraryState.settings.preferDubForAnime,
+                                    onClick = { onUpdateSettings { it.copy(preferDubForAnime = !it.preferDubForAnime) } }
+                                )
+                            }
+                            if (!libraryState.activeProfile.isKids) {
+                                item {
+                                    TvGlassChip(
+                                        label = "Adult Sources: ${if (libraryState.settings.allowAdultAnimeSources) "ON" else "OFF"}",
+                                        selected = libraryState.settings.allowAdultAnimeSources,
+                                        onClick = { onUpdateSettings { it.copy(allowAdultAnimeSources = !it.allowAdultAnimeSources) } }
+                                    )
+                                }
+                            }
+                            item {
+                                TvGlassChip(
+                                    label = "Preferred: Auto",
+                                    selected = libraryState.settings.preferredAnimeProvider == null,
+                                    onClick = { onUpdateSettings { it.copy(preferredAnimeProvider = null) } }
+                                )
+                            }
+                            items(providers.take(8), key = { "pref_${it.id}" }) { desc ->
+                                TvGlassChip(
+                                    label = "Prefer: ${desc.label}",
+                                    selected = libraryState.settings.preferredAnimeProvider == desc.id,
+                                    onClick = {
+                                        onUpdateSettings {
+                                            it.copy(preferredAnimeProvider = if (it.preferredAnimeProvider == desc.id) null else desc.id)
+                                        }
+                                    }
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        Text("Toggle Providers", color = ZenflixColors.OnSurfaceMuted, fontSize = 12.sp)
+                        Spacer(Modifier.height(6.dp))
+                        LazyRow(
+                            modifier = Modifier.focusGroup(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            items(providers, key = { "toggle_${it.id}" }) { desc ->
+                                val enabled = desc.id !in libraryState.settings.disabledAnimeProviders
+                                TvGlassChip(
+                                    label = "${desc.label}: ${if (enabled) "ON" else "OFF"}",
+                                    selected = enabled,
+                                    onClick = {
+                                        onUpdateSettings { cur ->
+                                            val next = cur.disabledAnimeProviders.toMutableSet()
+                                            if (enabled) next.add(desc.id) else next.remove(desc.id)
+                                            cur.copy(disabledAnimeProviders = next)
+                                        }
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Index 5: App Version & Updates
             item {
                 Row(
                     modifier = Modifier

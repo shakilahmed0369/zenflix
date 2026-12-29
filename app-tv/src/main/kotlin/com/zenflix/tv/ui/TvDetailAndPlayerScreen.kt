@@ -510,6 +510,7 @@ fun TvPlayerScreen(
                                 context = ctx,
                                 embedUrl = embedLoadUrl,
                                 startPositionMs = state.embedStartPositionMs,
+                                customHeaders = source.requestHeaders,
                                 onStreamSniffed = { url, referer, isHls ->
                                     vm.promoteSniffedStream(url, referer, isHls)
                                 },
@@ -834,13 +835,14 @@ fun TvPlayerContent(
                     }
                 }
 
+                val hasMultipleAudio = state.runtime.audioTracks.size > 1
                 Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
                     // Floating Options Drawer ABOVE progress & transport bar so bottom buttons never jump
                     if (activeDrawer != 0) {
                         val drawerTitle = when (activeDrawer) {
                             4 -> "Video Quality"
-                            1 -> "Playback Sources"
-                            2 -> "Audio & Subtitles"
+                            1 -> "Playback Servers (${state.sources.size})"
+                            2 -> if (hasMultipleAudio) "Audio & Subtitles" else "Subtitles"
                             else -> "Speed & Aspect Ratio"
                         }
                         val drawerBackModifier = Modifier.onPreviewKeyEvent { ev ->
@@ -911,11 +913,13 @@ fun TvPlayerContent(
                                                 )
                                             }
                                             items(
-                                                state.sources.filter { it.kind == SourceKind.NATIVE_HLS && it.id != activeSource?.id },
+                                                if (activeSource?.providerId == "beamcube" && state.runtime.videoQualities.size <= 1) {
+                                                    state.sources.filter { it.providerId == "beamcube" && it.id != activeSource.id }
+                                                } else emptyList(),
                                                 key = { it.id }
                                             ) { src ->
                                                 TvGlassChip(
-                                                    label = src.label,
+                                                    label = src.qualityLabel.ifBlank { src.label },
                                                     selected = false,
                                                     onClick = { onSelectSource(src); closeDrawerAndRestoreFocus(4) }
                                                 )
@@ -923,15 +927,51 @@ fun TvPlayerContent(
                                         }
                                     }
                                     1 -> {
+                                        val hasSub = remember(state.sources) { state.sources.any { it.lang.equals("sub", true) || it.lang == "multi" } }
+                                        val hasDub = remember(state.sources) { state.sources.any { it.lang.equals("dub", true) || it.lang == "multi" } }
+                                        val showAudioFilter = hasSub && hasDub
+                                        var audioFilter by remember(showAudioFilter) { mutableStateOf("all") }
+                                        val filteredSources = remember(state.sources, audioFilter, showAudioFilter) {
+                                            if (!showAudioFilter) state.sources
+                                            else when (audioFilter) {
+                                                "sub" -> state.sources.filter { it.lang.equals("sub", true) || it.lang == "multi" || it.lang == null }
+                                                "dub" -> state.sources.filter { it.lang.equals("dub", true) || it.lang == "multi" }
+                                                else -> state.sources
+                                            }
+                                        }
+                                        if (showAudioFilter) {
+                                            LazyRow(
+                                                modifier = Modifier.focusGroup().padding(bottom = 8.dp),
+                                                contentPadding = PaddingValues(horizontal = 18.dp),
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                items(listOf("all" to "All", "sub" to "Sub", "dub" to "Dub")) { (key, title) ->
+                                                    TvGlassChip(
+                                                        label = title,
+                                                        selected = audioFilter == key,
+                                                        onClick = { audioFilter = key }
+                                                    )
+                                                }
+                                            }
+                                        }
                                         LazyRow(
                                             modifier = Modifier.focusGroup().then(drawerBackModifier),
                                             contentPadding = PaddingValues(horizontal = 18.dp),
                                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                                         ) {
-                                            items(state.sources.indices.toList(), key = { state.sources[it].id }) { idx ->
-                                                val src = state.sources[idx]
+                                            items(filteredSources.indices.toList(), key = { filteredSources[it].id }) { idx ->
+                                                val src = filteredSources[idx]
+                                                val audioTag = when (src.lang?.lowercase()) {
+                                                    "sub" -> "SUB"
+                                                    "dub" -> "DUB"
+                                                    "multi" -> "MULTI"
+                                                    else -> null
+                                                }
+                                                val qTag = src.qualityLabel.takeIf { it.isNotBlank() && !src.label.contains(it, true) }
+                                                val suffix = listOfNotNull(audioTag, qTag).joinToString(" · ")
+                                                val chipLabel = if (suffix.isNotBlank()) "${src.label} ($suffix)" else src.label
                                                 TvGlassChip(
-                                                    label = src.label,
+                                                    label = chipLabel,
                                                     selected = src.id == activeSource?.id,
                                                     onClick = { onSelectSource(src); closeDrawerAndRestoreFocus(1) },
                                                     modifier = if (idx == 0) Modifier.focusRequester(drawerFirstFocus) else Modifier
@@ -940,7 +980,7 @@ fun TvPlayerContent(
                                         }
                                     }
                                     2 -> {
-                                        val hasAudio = state.runtime.audioTracks.isNotEmpty()
+                                        val hasAudio = state.runtime.audioTracks.size > 1
                                         if (hasAudio) {
                                             Text(
                                                 "Audio",
@@ -1175,7 +1215,7 @@ fun TvPlayerContent(
                         ) {
                             Icon(ZenflixIcons.Subtitles, contentDescription = null, modifier = Modifier.size(15.dp))
                             Spacer(Modifier.width(5.dp))
-                            Text("Audio & Subs", fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                            Text(if (hasMultipleAudio) "Audio & Subs" else "Subtitles", fontSize = 12.sp, fontWeight = FontWeight.Medium)
                         }
                         OutlinedButton(
                             onClick = { activeDrawer = if (activeDrawer == 3) 0 else 3 },

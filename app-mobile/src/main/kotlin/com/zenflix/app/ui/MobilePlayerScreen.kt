@@ -230,6 +230,7 @@ fun MobilePlayerScreen(
                             context = ctx,
                             embedUrl = embedLoadUrl,
                             startPositionMs = state.embedStartPositionMs,
+                            customHeaders = activeSource.requestHeaders,
                             onStreamSniffed = { url, referer, isHls ->
                                 vm.promoteSniffedStream(url, referer, isHls)
                             },
@@ -642,8 +643,12 @@ fun MobilePlayerScreen(
                                     val ep = if (state.season != null && state.episode != null) " · S${state.season} E${state.episode}" else ""
                                     Text(title + ep, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     val res = if (state.runtime.videoHeight > 0) "${state.runtime.videoHeight}p" else activeSource?.qualityLabel.orEmpty()
-                                    if (res.isNotBlank()) {
-                                        Text(res, color = ZenflixColors.Secondary, fontSize = 11.sp)
+                                    val subMeta = listOfNotNull(
+                                        activeSource?.label,
+                                        res.takeIf { it.isNotBlank() && !activeSource?.label.orEmpty().contains(it, true) }
+                                    ).joinToString(" · ")
+                                    if (subMeta.isNotBlank()) {
+                                        Text(subMeta, color = ZenflixColors.Secondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                 }
                             }
@@ -825,24 +830,30 @@ fun MobilePlayerScreen(
                                     state.runtime.videoHeight > 0 -> "Auto (${state.runtime.videoHeight}p)"
                                     else -> "Quality"
                                 }
+                                val hasMultipleAudio = state.runtime.audioTracks.size > 1
+                                val isEmbedSource = activeSource?.kind == SourceKind.EMBED_WEB
                                 Row(
                                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                                     horizontalArrangement = Arrangement.spacedBy(2.dp)
                                 ) {
-                                    TextButton(onClick = { showQualitySheet = true }) {
-                                        Icon(ZenflixIcons.HighDefinition, contentDescription = null, modifier = Modifier.size(16.dp), tint = ZenflixColors.Secondary)
-                                        Spacer(Modifier.width(4.dp))
-                                        Text(qualityBtnLabel, color = ZenflixColors.Secondary, fontSize = 12.sp)
+                                    if (!isEmbedSource) {
+                                        TextButton(onClick = { showQualitySheet = true }) {
+                                            Icon(ZenflixIcons.HighDefinition, contentDescription = null, modifier = Modifier.size(16.dp), tint = ZenflixColors.Secondary)
+                                            Spacer(Modifier.width(4.dp))
+                                            Text(qualityBtnLabel, color = ZenflixColors.Secondary, fontSize = 12.sp)
+                                        }
                                     }
                                     TextButton(onClick = { showServersSheet = true }) {
                                         Icon(ZenflixIcons.Server, contentDescription = null, modifier = Modifier.size(16.dp), tint = Color.White)
                                         Spacer(Modifier.width(4.dp))
-                                        Text("Sources", color = Color.White, fontSize = 12.sp)
+                                        Text("Servers", color = Color.White, fontSize = 12.sp)
                                     }
-                                    TextButton(onClick = { showTracksSheet = true }) {
-                                        Icon(ZenflixIcons.Subtitles, contentDescription = null, modifier = Modifier.size(16.dp), tint = Color.White)
-                                        Spacer(Modifier.width(4.dp))
-                                        Text("Audio & Subs", color = Color.White, fontSize = 12.sp)
+                                    if (!isEmbedSource || state.subtitles.isNotEmpty() || hasMultipleAudio) {
+                                        TextButton(onClick = { showTracksSheet = true }) {
+                                            Icon(ZenflixIcons.Subtitles, contentDescription = null, modifier = Modifier.size(16.dp), tint = Color.White)
+                                            Spacer(Modifier.width(4.dp))
+                                            Text(if (hasMultipleAudio) "Audio & Subs" else "Subtitles", color = Color.White, fontSize = 12.sp)
+                                        }
                                     }
                                     TextButton(onClick = { showSettingsSheet = true }) {
                                         Icon(ZenflixIcons.Tune, contentDescription = null, modifier = Modifier.size(16.dp), tint = Color.White)
@@ -957,11 +968,20 @@ fun MobilePlayerScreen(
                     )
                 }
 
-                val altNative = state.sources.filter { it.kind == SourceKind.NATIVE_HLS && it.id != activeSource?.id }
-                if (altNative.isNotEmpty()) {
+                val beamcubeAltResolutions = if (
+                    activeSource?.providerId == "beamcube" &&
+                    state.runtime.videoQualities.size <= 1
+                ) {
+                    state.sources.filter {
+                        it.providerId == "beamcube" && it.id != activeSource.id
+                    }
+                } else {
+                    emptyList()
+                }
+                if (beamcubeAltResolutions.isNotEmpty()) {
                     Spacer(Modifier.height(4.dp))
-                    Text("Other Native Streams", color = ZenflixColors.Secondary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                    altNative.forEach { src ->
+                    Text("Stream Quality Options", color = ZenflixColors.Secondary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    beamcubeAltResolutions.forEach { src ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -975,8 +995,12 @@ fun MobilePlayerScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(src.label, color = Color.White, fontWeight = FontWeight.Medium)
-                            if (src.qualityLabel.isNotBlank()) BadgePill(src.qualityLabel, textColor = ZenflixColors.Secondary)
+                            Text(
+                                text = src.qualityLabel.ifBlank { src.label },
+                                color = Color.White,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text("Switch Stream", color = ZenflixColors.OnSurfaceMuted, fontSize = 11.sp)
                         }
                     }
                 }
@@ -984,19 +1008,61 @@ fun MobilePlayerScreen(
         }
     }
 
-    // Sources & Servers Sheet
+    // Playback Servers Sheet
     if (showServersSheet) {
         val serversSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val hasSub = remember(state.sources) { state.sources.any { it.lang.equals("sub", true) || it.lang == "multi" } }
+        val hasDub = remember(state.sources) { state.sources.any { it.lang.equals("dub", true) || it.lang == "multi" } }
+        val showAudioFilter = hasSub && hasDub
+        var audioFilter by remember(showAudioFilter) { mutableStateOf("all") } // "all", "sub", "dub"
+        val filteredSources = remember(state.sources, audioFilter, showAudioFilter) {
+            if (!showAudioFilter) {
+                state.sources
+            } else {
+                when (audioFilter) {
+                    "sub" -> state.sources.filter { it.lang.equals("sub", true) || it.lang == "multi" || it.lang == null }
+                    "dub" -> state.sources.filter { it.lang.equals("dub", true) || it.lang == "multi" }
+                    else -> state.sources
+                }
+            }
+        }
         ModalBottomSheet(
             onDismissRequest = { showServersSheet = false },
             sheetState = serversSheetState,
             containerColor = ZenflixColors.Surface
         ) {
-            Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Sources & Servers (Native / Multi-Audio / Sub & Dub)", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                LazyColumn(modifier = Modifier.height(260.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(state.sources, key = { it.id }) { src ->
+            Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Playback Servers (${state.sources.size})", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                if (showAudioFilter) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("all" to "All", "sub" to "Sub", "dub" to "Dub").forEach { (key, title) ->
+                            FilterChip(
+                                selected = audioFilter == key,
+                                onClick = { audioFilter = key },
+                                label = { Text(title) }
+                            )
+                        }
+                    }
+                }
+                LazyColumn(modifier = Modifier.height(300.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(filteredSources, key = { it.id }) { src ->
                         val selected = src.id == activeSource?.id
+                        val kindText = when (src.kind) {
+                            SourceKind.LOCAL_OFFLINE -> "Offline"
+                            SourceKind.NATIVE_HLS -> "Native Stream"
+                            SourceKind.NATIVE_DASH -> "Adaptive DASH"
+                            SourceKind.DIRECT_FILE -> "Direct Video"
+                            SourceKind.EMBED_WEB -> "Web Server"
+                        }
+                        val audioTag = when (src.lang?.lowercase()) {
+                            "sub" -> "SUB"
+                            "dub" -> "DUB"
+                            "multi" -> "MULTI"
+                            else -> null
+                        }
+                        val rightBadge = src.qualityLabel.takeIf {
+                            it.isNotBlank() && !src.label.contains(it, ignoreCase = true)
+                        }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1007,11 +1073,23 @@ fun MobilePlayerScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column {
-                                Text(src.label, color = Color.White, fontWeight = FontWeight.SemiBold)
-                                Text(src.kind.name, color = ZenflixColors.OnSurfaceMuted, fontSize = 11.sp)
+                            Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                                Text(src.label, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    audioTag?.let { tag ->
+                                        Text(tag, color = Color.White.copy(alpha = 0.85f), fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                                        Text("•", color = ZenflixColors.OnSurfaceMuted, fontSize = 11.sp)
+                                    }
+                                    Text(kindText, color = ZenflixColors.OnSurfaceMuted, fontSize = 11.sp)
+                                    src.languageTag?.let { langTag ->
+                                        Text("• $langTag", color = ZenflixColors.Secondary, fontSize = 11.sp)
+                                    }
+                                    if (src.isRecommended) {
+                                        Text("• Recommended", color = ZenflixColors.Green, fontSize = 11.sp)
+                                    }
+                                }
                             }
-                            if (src.qualityLabel.isNotBlank()) BadgePill(src.qualityLabel, textColor = ZenflixColors.Secondary)
+                            if (rightBadge != null) BadgePill(rightBadge, textColor = ZenflixColors.Secondary)
                         }
                     }
                 }
@@ -1019,7 +1097,7 @@ fun MobilePlayerScreen(
         }
     }
 
-    // Audio Dubs, Primary & Secondary Subtitles, Timing Delay & Local File Sheet
+    // Audio Tracks (when multi-audio) & Subtitles Sheet
     if (showTracksSheet) {
         val tracksSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ModalBottomSheet(
@@ -1031,7 +1109,7 @@ fun MobilePlayerScreen(
                 modifier = Modifier.fillMaxWidth().height(340.dp).padding(horizontal = 20.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                if (state.runtime.audioTracks.isNotEmpty()) {
+                if (state.runtime.audioTracks.size > 1) {
                     item {
                         Text("Audio / Dub Tracks", color = ZenflixColors.Secondary, fontWeight = FontWeight.Bold)
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

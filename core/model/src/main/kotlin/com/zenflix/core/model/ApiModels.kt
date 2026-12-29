@@ -104,7 +104,9 @@ data class SubtitleTrackDto(
     val language: String = "en",
     val label: String = "",
     val sdh: Boolean = false,
-    val src: String = ""
+    val src: String = "",
+    val mimeType: String? = null,
+    val headers: Map<String, String> = emptyMap()
 )
 
 @Serializable

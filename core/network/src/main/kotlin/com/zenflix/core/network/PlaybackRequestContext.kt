@@ -4,14 +4,9 @@ import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /**
- * Holds request context for a sniffed native stream that originated from an
- * embedded web player.
- *
- * Some embed players (VidSrc) issue short-lived host/IP-bound stream tokens and
- * stamp them onto every playlist/segment request from JavaScript. When a stream
- * is promoted to native Media3 playback there is no JS layer left to stamp the
- * token, so the OkHttp interceptor appends the token and sends the player page
- * as Referer for requests to the stream host.
+ * Holds request context for a native stream that needs specific request headers
+ * (such as Referer, Origin, or custom CDN headers) or stream token propagation
+ * across Media3 playlist and segment fetches.
  */
 object PlaybackRequestContext {
 
@@ -19,7 +14,9 @@ object PlaybackRequestContext {
         val host: String,
         val referer: String?,
         val tokenParam: String?,
-        val tokenValue: String?
+        val tokenValue: String?,
+        val extraHeaders: Map<String, String> = emptyMap(),
+        val noDefaultReferer: Boolean = false
     )
 
     @Volatile
@@ -27,7 +24,13 @@ object PlaybackRequestContext {
 
     fun current(): MediaSession? = activeSession
 
-    fun activate(url: String, referer: String?, propagateToken: Boolean) {
+    fun activate(
+        url: String,
+        referer: String?,
+        propagateToken: Boolean,
+        extraHeaders: Map<String, String> = emptyMap(),
+        noDefaultReferer: Boolean = false
+    ) {
         val parsed = url.toHttpUrlOrNull()
         if (parsed == null) {
             clear()
@@ -41,11 +44,17 @@ object PlaybackRequestContext {
             null
         }
         val tokenValue = tokenParam?.let { parsed.queryParameter(it) }
+        val resolvedReferer = referer ?: extraHeaders.entries
+            .firstOrNull { it.key.equals("Referer", ignoreCase = true) }
+            ?.value
+        val filteredExtras = extraHeaders.filterKeys { !it.equals("Referer", ignoreCase = true) }
         activeSession = MediaSession(
             host = parsed.host.lowercase(),
-            referer = referer,
+            referer = resolvedReferer,
             tokenParam = tokenParam,
-            tokenValue = tokenValue
+            tokenValue = tokenValue,
+            extraHeaders = filteredExtras,
+            noDefaultReferer = noDefaultReferer
         )
     }
 

@@ -16,7 +16,12 @@ import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import java.io.File
 import java.util.concurrent.TimeUnit
+import javax.inject.Qualifier
 import javax.inject.Singleton
+
+@Qualifier
+@Retention(AnnotationRetention.BINARY)
+annotation class AnimeOkHttp
 
 @Module
 @InstallIn(SingletonComponent::class)
@@ -40,8 +45,17 @@ object NetworkModule {
         val headerInterceptor = Interceptor { chain ->
             val original = chain.request()
             val host = original.url.host.lowercase()
-            val session = PlaybackRequestContext.current()
-            val isSessionHost = session != null && host.equals(session.host, ignoreCase = true)
+            val isPlatformHost =
+                host == "fli.cx" || host.endsWith(".fli.cx") ||
+                    host.contains("beamcube") || host.contains("starlantern") || host.contains("rentasolarpanel") ||
+                    host.contains("ani.pm") || host.contains("settlar") ||
+                    host.contains("themoviedb.org") || host.contains("tmdb.org") ||
+                    host.contains("anilist.co") ||
+                    VidSrcApiClient.isVidSrcHost(host) ||
+                    host.contains("github")
+            val activeSession = PlaybackRequestContext.current()?.takeIf { s ->
+                host.equals(s.host, ignoreCase = true) || !isPlatformHost
+            }
             val rewrittenUrl = PlaybackRequestContext.applyToken(original.url)
 
             val builder = original.newBuilder()
@@ -49,9 +63,18 @@ object NetworkModule {
                 .header("User-Agent", ZenflixHttpConfig.USER_AGENT)
                 .header("Accept-Language", "en-US,en;q=0.9")
 
+            if (activeSession != null) {
+                activeSession.extraHeaders.forEach { (name, value) ->
+                    if (original.header(name) == null) {
+                        builder.header(name, value)
+                    }
+                }
+            }
+
             if (original.header("Referer") == null) {
                 val referer = when {
-                    isSessionHost && session?.referer != null -> session.referer
+                    activeSession?.referer != null -> activeSession.referer
+                    activeSession?.noDefaultReferer == true -> null
                     host.contains("beamcube") || host.contains("starlantern") || host.contains("rentasolarpanel") ->
                         "https://embed.beamcube.top/"
                     host.contains("ani.pm") || host.contains("settlar") ->
@@ -75,6 +98,22 @@ object NetworkModule {
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(25, TimeUnit.SECONDS)
             .writeTimeout(15, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(true)
+            .build()
+    }
+
+    @Provides
+    @Singleton
+    @AnimeOkHttp
+    fun provideAnimeOkHttpClient(@ApplicationContext context: Context): OkHttpClient {
+        val cacheDir = File(context.cacheDir, "anime_http_cache")
+        val cache = Cache(cacheDir, 16L * 1024L * 1024L)
+        return OkHttpClient.Builder()
+            .cache(cache)
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(15, TimeUnit.SECONDS)
+            .writeTimeout(15, TimeUnit.SECONDS)
+            .callTimeout(20, TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)
             .build()
     }

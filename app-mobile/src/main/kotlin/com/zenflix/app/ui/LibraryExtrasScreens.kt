@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import com.zenflix.core.model.AnimeProviderCatalog
 import com.zenflix.core.model.DownloadStatus
 import com.zenflix.core.model.LibraryFolder
 import com.zenflix.core.model.LiteGraphicsMode
@@ -102,6 +103,8 @@ fun MobileLibraryScreen(
     var selectedFolder by remember { mutableStateOf<LibraryFolder?>(null) }
     var showCreateListDialog by remember { mutableStateOf(false) }
     var showProfileDialog by remember { mutableStateOf(false) }
+    var showAnimeProvidersDialog by remember { mutableStateOf(false) }
+    var showAnimeTokensDialog by remember { mutableStateOf(false) }
     var pinPromptProfile by remember { mutableStateOf<UserProfile?>(null) }
 
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -379,6 +382,11 @@ fun MobileLibraryScreen(
                         SettingSwitchRow("Prefer Dub for Anime", state.settings.preferDubForAnime) { checked ->
                             vm.updateSettings { it.copy(preferDubForAnime = checked) }
                         }
+                        if (!state.activeProfile.isKids) {
+                            SettingSwitchRow("Allow Adult Anime Sources", state.settings.allowAdultAnimeSources) { checked ->
+                                vm.updateSettings { it.copy(allowAdultAnimeSources = checked) }
+                            }
+                        }
                         SettingSwitchRow("Auto-Skip Intro", state.settings.autoSkipIntro) { checked ->
                             vm.updateSettings { it.copy(autoSkipIntro = checked) }
                         }
@@ -387,6 +395,45 @@ fun MobileLibraryScreen(
                         }
                         SettingSwitchRow("Auto-Play Next Episode", state.settings.autoPlayNext) { checked ->
                             vm.updateSettings { it.copy(autoPlayNext = checked) }
+                        }
+                    }
+                    item {
+                        val selectable = remember(state.settings.allowAdultAnimeSources, state.activeProfile.isKids) {
+                            AnimeProviderCatalog.selectableProviders(
+                                includeAdult = state.settings.allowAdultAnimeSources && !state.activeProfile.isKids
+                            )
+                        }
+                        val enabledCount = selectable.count { it.id !in state.settings.disabledAnimeProviders }
+                        Text("Anime Sources & Providers ($enabledCount/${selectable.size} active)", color = ZenflixColors.Secondary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        Spacer(Modifier.height(6.dp))
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            item {
+                                ZenflixFilterPill(
+                                    label = "Auto Best",
+                                    selected = state.settings.preferredAnimeProvider == null,
+                                    onClick = { vm.updateSettings { it.copy(preferredAnimeProvider = null) } }
+                                )
+                            }
+                            items(selectable.take(10), key = { it.id }) { desc ->
+                                ZenflixFilterPill(
+                                    label = desc.label,
+                                    selected = state.settings.preferredAnimeProvider == desc.id,
+                                    onClick = {
+                                        vm.updateSettings {
+                                            it.copy(preferredAnimeProvider = if (it.preferredAnimeProvider == desc.id) null else desc.id)
+                                        }
+                                    }
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            OutlinedButton(onClick = { showAnimeProvidersDialog = true }, modifier = Modifier.weight(1f)) {
+                                Text("Manage All Providers", color = Color.White, fontSize = 12.sp)
+                            }
+                            OutlinedButton(onClick = { showAnimeTokensDialog = true }, modifier = Modifier.weight(1f)) {
+                                Text("Kartoons / Rift Keys", color = Color.White, fontSize = 12.sp)
+                            }
                         }
                     }
                     item {
@@ -447,6 +494,109 @@ fun MobileLibraryScreen(
                 TextButton(onClick = { if (name.isNotBlank()) vm.createCustomList(name); showCreateListDialog = false }) { Text("Create") }
             },
             dismissButton = { TextButton(onClick = { showCreateListDialog = false }) { Text("Cancel") } }
+        )
+    }
+
+    if (showAnimeProvidersDialog) {
+        val list = remember(state.settings.allowAdultAnimeSources, state.activeProfile.isKids) {
+            AnimeProviderCatalog.selectableProviders(
+                includeAdult = state.settings.allowAdultAnimeSources && !state.activeProfile.isKids
+            )
+        }
+        AlertDialog(
+            onDismissRequest = { showAnimeProvidersDialog = false },
+            title = { Text("Anime Providers (${list.size})") },
+            text = {
+                LazyColumn(modifier = Modifier.height(340.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(list, key = { it.id }) { desc ->
+                        val enabled = desc.id !in state.settings.disabledAnimeProviders
+                        val tags = listOfNotNull(
+                            desc.backend.name.lowercase().replaceFirstChar { it.uppercase() },
+                            desc.declaredLanguage,
+                            if (desc.requiresWebView) "WebView" else null,
+                            if (desc.adultOnly) "18+" else null
+                        ).joinToString(" • ")
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(ZenflixColors.SurfaceElevated)
+                                .clickable {
+                                    vm.updateSettings { cur ->
+                                        val next = cur.disabledAnimeProviders.toMutableSet()
+                                        if (enabled) next.add(desc.id) else next.remove(desc.id)
+                                        cur.copy(disabledAnimeProviders = next)
+                                    }
+                                }
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(desc.label, color = Color.White, fontWeight = FontWeight.Medium, fontSize = 13.sp)
+                                Text(tags, color = ZenflixColors.OnSurfaceMuted, fontSize = 11.sp)
+                            }
+                            Switch(
+                                checked = enabled,
+                                onCheckedChange = { on ->
+                                    vm.updateSettings { cur ->
+                                        val next = cur.disabledAnimeProviders.toMutableSet()
+                                        if (on) next.remove(desc.id) else next.add(desc.id)
+                                        cur.copy(disabledAnimeProviders = next)
+                                    }
+                                }
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showAnimeProvidersDialog = false }) { Text("Done") }
+            }
+        )
+    }
+
+    if (showAnimeTokensDialog) {
+        var kartoonsTok by remember { mutableStateOf(state.settings.kartoonsAccountToken) }
+        var riftKey by remember { mutableStateOf(state.settings.riftFirebaseApiKey) }
+        AlertDialog(
+            onDismissRequest = { showAnimeTokensDialog = false },
+            title = { Text("Provider Credentials (Optional)") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "Kartoons requires your own account token(s). AnimeRift uses its gateway fallback unless a Firebase API key is supplied.",
+                        color = ZenflixColors.OnSurfaceMuted,
+                        fontSize = 12.sp
+                    )
+                    OutlinedTextField(
+                        value = kartoonsTok,
+                        onValueChange = { kartoonsTok = it },
+                        label = { Text("Kartoons Token(s)") },
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = riftKey,
+                        onValueChange = { riftKey = it },
+                        label = { Text("AnimeRift Firebase Key") },
+                        singleLine = true
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    vm.updateSettings {
+                        it.copy(
+                            kartoonsAccountToken = kartoonsTok.trim(),
+                            riftFirebaseApiKey = riftKey.trim()
+                        )
+                    }
+                    showAnimeTokensDialog = false
+                }) { Text("Save") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAnimeTokensDialog = false }) { Text("Cancel") }
+            }
         )
     }
 

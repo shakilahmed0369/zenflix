@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.zenflix.core.model.AspectMode
 import com.zenflix.core.model.CaptionStylePrefs
@@ -48,6 +49,11 @@ class ZenflixPrefs @Inject constructor(
         val EPISODE_ROWS = booleanPreferencesKey("episode_rows")
         val LAST_UPDATE_CHECK_MS = longPreferencesKey("last_update_check_ms")
         val SKIPPED_UPDATE_TAG = stringPreferencesKey("skipped_update_tag")
+        val DISABLED_ANIME_PROVIDERS = stringSetPreferencesKey("disabled_anime_providers")
+        val PREFERRED_ANIME_PROVIDER = stringPreferencesKey("preferred_anime_provider")
+        val ALLOW_ADULT_ANIME_SOURCES = booleanPreferencesKey("allow_adult_anime_sources")
+        val KARTOONS_ACCOUNT_TOKEN = stringPreferencesKey("kartoons_account_token")
+        val RIFT_FIREBASE_API_KEY = stringPreferencesKey("rift_firebase_api_key")
     }
 
     val lastUpdateCheckMs: Flow<Long> = context.zenflixDataStore.data.map {
@@ -87,7 +93,12 @@ class ZenflixPrefs @Inject constructor(
                 LiteGraphicsMode.valueOf(prefs[Keys.LITE_GRAPHICS] ?: LiteGraphicsMode.AUTO.name)
             }.getOrDefault(LiteGraphicsMode.AUTO),
             spoilerGuardEnabled = prefs[Keys.SPOILER_GUARD] ?: false,
-            episodeRowsMode = prefs[Keys.EPISODE_ROWS] ?: false
+            episodeRowsMode = prefs[Keys.EPISODE_ROWS] ?: false,
+            disabledAnimeProviders = prefs[Keys.DISABLED_ANIME_PROVIDERS] ?: emptySet(),
+            preferredAnimeProvider = prefs[Keys.PREFERRED_ANIME_PROVIDER]?.takeIf { it.isNotBlank() },
+            allowAdultAnimeSources = prefs[Keys.ALLOW_ADULT_ANIME_SOURCES] ?: false,
+            kartoonsAccountToken = prefs[Keys.KARTOONS_ACCOUNT_TOKEN] ?: "",
+            riftFirebaseApiKey = prefs[Keys.RIFT_FIREBASE_API_KEY] ?: ""
         )
     }
 
@@ -135,7 +146,12 @@ class ZenflixPrefs @Inject constructor(
                     LiteGraphicsMode.valueOf(prefs[Keys.LITE_GRAPHICS] ?: LiteGraphicsMode.AUTO.name)
                 }.getOrDefault(LiteGraphicsMode.AUTO),
                 spoilerGuardEnabled = prefs[Keys.SPOILER_GUARD] ?: false,
-                episodeRowsMode = prefs[Keys.EPISODE_ROWS] ?: false
+                episodeRowsMode = prefs[Keys.EPISODE_ROWS] ?: false,
+                disabledAnimeProviders = prefs[Keys.DISABLED_ANIME_PROVIDERS] ?: emptySet(),
+                preferredAnimeProvider = prefs[Keys.PREFERRED_ANIME_PROVIDER]?.takeIf { it.isNotBlank() },
+                allowAdultAnimeSources = prefs[Keys.ALLOW_ADULT_ANIME_SOURCES] ?: false,
+                kartoonsAccountToken = prefs[Keys.KARTOONS_ACCOUNT_TOKEN] ?: "",
+                riftFirebaseApiKey = prefs[Keys.RIFT_FIREBASE_API_KEY] ?: ""
             )
             val next = transform(current)
             prefs[Keys.DEFAULT_AUDIO_LANG] = next.defaultAudioLang
@@ -156,6 +172,15 @@ class ZenflixPrefs @Inject constructor(
             prefs[Keys.LITE_GRAPHICS] = next.liteGraphicsMode.name
             prefs[Keys.SPOILER_GUARD] = next.spoilerGuardEnabled
             prefs[Keys.EPISODE_ROWS] = next.episodeRowsMode
+            prefs[Keys.DISABLED_ANIME_PROVIDERS] = next.disabledAnimeProviders
+            if (next.preferredAnimeProvider.isNullOrBlank()) {
+                prefs.remove(Keys.PREFERRED_ANIME_PROVIDER)
+            } else {
+                prefs[Keys.PREFERRED_ANIME_PROVIDER] = next.preferredAnimeProvider!!
+            }
+            prefs[Keys.ALLOW_ADULT_ANIME_SOURCES] = next.allowAdultAnimeSources
+            prefs[Keys.KARTOONS_ACCOUNT_TOKEN] = next.kartoonsAccountToken
+            prefs[Keys.RIFT_FIREBASE_API_KEY] = next.riftFirebaseApiKey
         }
     }
 }

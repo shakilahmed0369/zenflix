@@ -19,6 +19,7 @@ import com.zenflix.core.model.TitleDetailBundle
 import com.zenflix.core.model.TonightResponse
 import com.zenflix.core.model.UserProfile
 import com.zenflix.core.network.FlicxApiClient
+import com.zenflix.core.network.anime.OnePaceProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -32,7 +33,8 @@ import javax.inject.Singleton
 class CatalogRepository @Inject constructor(
     private val api: FlicxApiClient,
     private val cacheDao: CachedBlobDao,
-    private val json: Json
+    private val json: Json,
+    private val onePaceProvider: OnePaceProvider
 ) {
     private val indexMutex = Mutex()
     private var memoryIndex: IndexPayload? = null
@@ -94,7 +96,7 @@ class CatalogRepository @Inject constructor(
         warmLocalSearchIndex()
         val idx = memoryIndex ?: return emptyList()
         val names = memoryNames?.p.orEmpty()
-        return withContext(Dispatchers.Default) {
+        val localMatches = withContext(Dispatchers.Default) {
             val matches = ArrayList<TitleCard>(64)
             val rows = idx.rows
             for (i in rows.indices) {
@@ -110,6 +112,12 @@ class CatalogRepository @Inject constructor(
             }
             filterForProfile(matches, profile).take(60)
         }
+        return if (OnePaceProvider.matchesQuery(q)) {
+            val paceCard = runCatching { onePaceProvider.buildTitleCard() }.getOrNull()
+            if (paceCard != null) listOf(paceCard) + localMatches else localMatches
+        } else {
+            localMatches
+        }
     }
 
     suspend fun getIndexGenres(): List<String> {
@@ -117,10 +125,21 @@ class CatalogRepository @Inject constructor(
         return memoryIndex?.genres.orEmpty()
     }
 
-    suspend fun searchRemote(query: String, offset: Int = 0, size: Int = 40): BrowseResponse =
-        api.search(query, offset, size, includePeople = true)
+    suspend fun searchRemote(query: String, offset: Int = 0, size: Int = 40): BrowseResponse {
+        val resp = api.search(query, offset, size, includePeople = true)
+        if (offset == 0 && OnePaceProvider.matchesQuery(query)) {
+            val paceCard = runCatching { onePaceProvider.buildTitleCard() }.getOrNull()
+            if (paceCard != null && resp.items.none { it.id == OnePaceProvider.SYNTHETIC_ID }) {
+                return resp.copy(items = listOf(paceCard) + resp.items, total = resp.total + 1)
+            }
+        }
+        return resp
+    }
 
     suspend fun getTitleDetail(id: String): TitleDetailBundle = withContext(Dispatchers.IO) {
+        if (id == OnePaceProvider.SYNTHETIC_ID) {
+            return@withContext onePaceProvider.buildTitleDetailBundle()
+        }
         val key = "title_$id"
         val cached = cacheDao.get(key)
         if (cached != null && System.currentTimeMillis() - cached.updatedAt < 30 * 60_000L) {

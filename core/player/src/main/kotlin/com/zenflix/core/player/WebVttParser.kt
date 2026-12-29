@@ -17,10 +17,17 @@ object WebVttParser {
         """(?:(\d{1,2}):)?(\d{2}):(\d{2})[.,](\d{3})\s*-->\s*(?:(\d{1,2}):)?(\d{2}):(\d{2})[.,](\d{3})"""
     )
     private val htmlTagRegex = Regex("""<[^>]+>""")
+    private val assOverrideRegex = Regex("""\{[^}]*\}""")
+    private val assTimeRegex = Regex("""(\d+):(\d{2}):(\d{2})[.,](\d{2})""")
 
-    suspend fun fetchAndParse(okHttp: OkHttpClient, url: String): List<SubtitleCue> = withContext(Dispatchers.IO) {
-        val req = Request.Builder().url(url).build()
-        val raw = okHttp.newCall(req).execute().use { resp ->
+    suspend fun fetchAndParse(
+        okHttp: OkHttpClient,
+        url: String,
+        headers: Map<String, String> = emptyMap()
+    ): List<SubtitleCue> = withContext(Dispatchers.IO) {
+        val builder = Request.Builder().url(url)
+        headers.forEach { (k, v) -> builder.header(k, v) }
+        val raw = okHttp.newCall(builder.build()).execute().use { resp ->
             if (!resp.isSuccessful) return@withContext emptyList()
             resp.body?.string().orEmpty()
         }
@@ -29,6 +36,13 @@ object WebVttParser {
 
     fun parse(content: String): List<SubtitleCue> {
         if (content.isBlank()) return emptyList()
+        if (content.contains("[Script Info]", ignoreCase = true) ||
+            content.contains("[Events]", ignoreCase = true) ||
+            content.lineSequence().any { it.trimStart().startsWith("Dialogue:", ignoreCase = true) }
+        ) {
+            val assCues = parseAss(content)
+            if (assCues.isNotEmpty()) return assCues
+        }
         val lines = content.replace("\r\n", "\n").replace("\r", "\n").lines()
         val cues = ArrayList<SubtitleCue>(lines.size / 3)
         var i = 0
@@ -71,12 +85,60 @@ object WebVttParser {
         return cues.sortedBy { it.startMs }
     }
 
+    private fun parseAss(content: String): List<SubtitleCue> {
+        val lines = content.replace("\r\n", "\n").replace("\r", "\n").lines()
+        var startCol = 1
+        var endCol = 2
+        var textCol = 9
+        var formatCount = 10
+        val cues = ArrayList<SubtitleCue>()
+
+        for (rawLine in lines) {
+            val line = rawLine.trim()
+            if (line.startsWith("Format:", ignoreCase = true)) {
+                val cols = line.substringAfter(':').split(',').map { it.trim().lowercase() }
+                if (cols.isNotEmpty()) {
+                    formatCount = cols.size
+                    cols.indexOf("start").takeIf { it >= 0 }?.let { startCol = it }
+                    cols.indexOf("end").takeIf { it >= 0 }?.let { endCol = it }
+                    cols.indexOf("text").takeIf { it >= 0 }?.let { textCol = it }
+                }
+            } else if (line.startsWith("Dialogue:", ignoreCase = true)) {
+                val payload = line.substringAfter(':').trimStart()
+                val parts = payload.split(',', limit = formatCount)
+                if (parts.size <= maxOf(startCol, endCol, textCol)) continue
+                val startMs = parseAssTime(parts[startCol].trim()) ?: continue
+                val endMs = parseAssTime(parts[endCol].trim()) ?: continue
+                if (endMs <= startMs) continue
+                val rawText = parts[textCol]
+                val cleaned = rawText
+                    .replace(assOverrideRegex, "")
+                    .replace("\\N", "\n")
+                    .replace("\\n", "\n")
+                    .replace("\\h", " ")
+                    .trim()
+                if (cleaned.isNotEmpty()) {
+                    cues.add(SubtitleCue(startMs, endMs, cleaned))
+                }
+            }
+        }
+        return cues.sortedBy { it.startMs }
+    }
+
+    private fun parseAssTime(value: String): Long? {
+        val m = assTimeRegex.find(value) ?: return null
+        val h = m.groupValues[1].toLongOrNull() ?: return null
+        val min = m.groupValues[2].toLongOrNull() ?: return null
+        val sec = m.groupValues[3].toLongOrNull() ?: return null
+        val cs = m.groupValues[4].toLongOrNull() ?: return null
+        return ((h * 3600L) + (min * 60L) + sec) * 1000L + (cs * 10L)
+    }
+
     fun findActiveCue(cues: List<SubtitleCue>, positionMs: Long, delayMs: Long): String {
         if (cues.isEmpty()) return ""
         val adjusted = positionMs - delayMs
         if (adjusted < 0L) return ""
 
-        // Binary search for candidate cue
         var low = 0
         var high = cues.lastIndex
         var candidate = -1
@@ -91,7 +153,6 @@ object WebVttParser {
         }
         if (candidate < 0) return ""
 
-        // Check nearby overlapping cues too
         val matches = mutableListOf<String>()
         var idx = candidate
         while (idx >= 0 && candidate - idx <= 4) {

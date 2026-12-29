@@ -90,6 +90,9 @@ class PlayerViewModel @Inject constructor(
     private var loadEpisodeJob: Job? = null
     private var bookmarksJob: Job? = null
     private var currentSkips: List<SkipSegment> = emptyList()
+    private var baseBundleSubtitles: List<SubtitleTrackDto> = emptyList()
+    private var baseBundleSkips: List<SkipSegment> = emptyList()
+    private var savedShowDelayMs: Long? = null
 
     // WebView embeds are not backed by ExoPlayer, so their progress is reported
     // from the injected JS bridge and carried across source switches.
@@ -190,6 +193,7 @@ class PlayerViewModel @Inject constructor(
             val epKey = if (season != null && episode != null) "s${season}e${episode}" else "m"
             val resumeMs = userDataRepo.getSavedPositionMs(profile.id, initialTitleId, epKey)
 
+            savedShowDelayMs = showPref?.subtitleDelayMs
             delayState.value = showPref?.subtitleDelayMs ?: 0L
             playerController.setSubtitleDelay(delayState.value)
 
@@ -207,9 +211,13 @@ class PlayerViewModel @Inject constructor(
                     episode = episode,
                     preferDubForAnime = settings.preferDubForAnime,
                     preferredSubLang = showPref?.preferredSubLang ?: settings.defaultSubLang,
-                    isSeries = tData?.row?.isSeries == true
+                    isSeries = tData?.row?.isSeries == true,
+                    titleName = tData?.row?.title,
+                    isKidsProfile = profile.isKids
                 )
             }.onSuccess { bundle ->
+                baseBundleSkips = bundle.skips
+                baseBundleSubtitles = bundle.subtitles
                 currentSkips = bundle.skips
                 sourcesState.value = bundle.sources
                 subtitlesState.value = bundle.subtitles
@@ -217,6 +225,17 @@ class PlayerViewModel @Inject constructor(
                 val preferredSrc = showPref?.preferredServerName?.let { name ->
                     bundle.sources.firstOrNull { it.label == name }
                 } ?: bundle.defaultSource
+
+                val effectiveDelay = savedShowDelayMs ?: preferredSrc?.subtitleOffsetMs ?: 0L
+                delayState.value = effectiveDelay
+                playerController.setSubtitleDelay(effectiveDelay)
+
+                if (preferredSrc != null && preferredSrc.subtitles.isNotEmpty()) {
+                    subtitlesState.value = (preferredSrc.subtitles + bundle.subtitles).distinctBy { it.src }
+                }
+                if (preferredSrc != null && preferredSrc.skips.isNotEmpty()) {
+                    currentSkips = preferredSrc.skips
+                }
 
                 if (preferredSrc?.kind == SourceKind.EMBED_WEB) {
                     startEmbedSession(resumeMs)
@@ -229,9 +248,10 @@ class PlayerViewModel @Inject constructor(
                 // Load preferred subtitle track automatically
                 val targetSubLang = showPref?.preferredSubLang ?: settings.defaultSubLang
                 if (targetSubLang != "off") {
-                    val matchSub = bundle.subtitles.firstOrNull {
+                    val activeSubs = subtitlesState.value
+                    val matchSub = activeSubs.firstOrNull {
                         it.language.equals(targetSubLang, ignoreCase = true) && !it.sdh
-                    } ?: bundle.subtitles.firstOrNull {
+                    } ?: activeSubs.firstOrNull {
                         it.language.equals(targetSubLang, ignoreCase = true)
                     }
                     if (matchSub != null) {
@@ -243,7 +263,7 @@ class PlayerViewModel @Inject constructor(
                     playerController.playSource(
                         source = preferredSrc,
                         resumePositionMs = resumeMs,
-                        skips = bundle.skips,
+                        skips = currentSkips,
                         autoSkipIntro = settings.autoSkipIntro,
                         autoSkipCredits = settings.autoSkipCredits
                     )
@@ -277,6 +297,18 @@ class PlayerViewModel @Inject constructor(
             }
         }
 
+        val mergedSubs = if (source.subtitles.isNotEmpty()) {
+            (source.subtitles + baseBundleSubtitles).distinctBy { it.src }
+        } else {
+            baseBundleSubtitles
+        }
+        subtitlesState.value = mergedSubs
+        currentSkips = source.skips.ifEmpty { baseBundleSkips }
+        if (savedShowDelayMs == null) {
+            delayState.value = source.subtitleOffsetMs
+            playerController.setSubtitleDelay(source.subtitleOffsetMs)
+        }
+
         if (source.kind == SourceKind.EMBED_WEB) {
             startEmbedSession(resumePos)
             activeSourceState.value = source
@@ -294,6 +326,18 @@ class PlayerViewModel @Inject constructor(
                     autoSkipIntro = settings.autoSkipIntro,
                     autoSkipCredits = settings.autoSkipCredits
                 )
+                val targetSubLang = primarySubState.value?.language ?: settings.defaultSubLang
+                if (targetSubLang != "off") {
+                    val match = mergedSubs.firstOrNull {
+                        it.language.equals(targetSubLang, ignoreCase = true) && !it.sdh
+                    } ?: mergedSubs.firstOrNull {
+                        it.language.equals(targetSubLang, ignoreCase = true)
+                    }
+                    if (match != null && match.src != primarySubState.value?.src) {
+                        primarySubState.value = match
+                        playerController.loadPrimarySubtitle(match)
+                    }
+                }
             }
         }
         saveShowPref { it.copy(preferredServerName = preferredLabel) }

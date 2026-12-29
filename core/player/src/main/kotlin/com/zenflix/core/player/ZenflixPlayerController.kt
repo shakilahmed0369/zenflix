@@ -11,6 +11,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.HttpDataSource
@@ -102,6 +103,7 @@ class ZenflixPlayerController @Inject constructor(
     private var currentMirrorHosts: List<String> = emptyList()
     private var currentMirrorIdx = 0
     private var currentSourceUrl: String = ""
+    @Volatile private var activePlaylistKey: String? = null
 
     private var primarySubCues: List<SubtitleCue> = emptyList()
     private var secondarySubCues: List<SubtitleCue> = emptyList()
@@ -134,8 +136,11 @@ class ZenflixPlayerController @Inject constructor(
             .setEnableDecoderFallback(true)
 
         val httpFactory = OkHttpDataSource.Factory(okHttpClient)
-        val dataSourceFactory = DefaultDataSource.Factory(context, httpFactory)
-        val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory)
+        val baseDataSourceFactory = DefaultDataSource.Factory(context, httpFactory)
+        val wrappedDataSourceFactory = DataSource.Factory {
+            AnimeStreamDataSource(baseDataSourceFactory.createDataSource()) { activePlaylistKey }
+        }
+        val mediaSourceFactory = DefaultMediaSourceFactory(wrappedDataSourceFactory)
             .setLoadErrorHandlingPolicy(MirrorRetryPolicy())
 
         val isLowRam = deviceProfiler.isLowRamDevice
@@ -212,11 +217,14 @@ class ZenflixPlayerController @Inject constructor(
         this.currentMirrorHosts = source.mirrorHosts
         this.currentMirrorIdx = 0
         this.currentSourceUrl = source.url
-        if (source.requestReferer != null) {
+        this.activePlaylistKey = source.playlistKey
+        if (source.requestReferer != null || source.requestHeaders.isNotEmpty() || source.noDefaultReferer) {
             PlaybackRequestContext.activate(
                 url = source.url,
                 referer = source.requestReferer,
-                propagateToken = source.propagateStreamToken
+                propagateToken = source.propagateStreamToken,
+                extraHeaders = source.requestHeaders,
+                noDefaultReferer = source.noDefaultReferer
             )
         } else {
             PlaybackRequestContext.clear()
@@ -278,7 +286,7 @@ class ZenflixPlayerController @Inject constructor(
             return
         }
         scope.launch {
-            primarySubCues = WebVttParser.fetchAndParse(okHttpClient, track.src)
+            primarySubCues = WebVttParser.fetchAndParse(okHttpClient, track.src, track.headers)
             updateSubtitleCuesNow()
         }
     }
@@ -295,7 +303,7 @@ class ZenflixPlayerController @Inject constructor(
             return
         }
         scope.launch {
-            secondarySubCues = WebVttParser.fetchAndParse(okHttpClient, track.src)
+            secondarySubCues = WebVttParser.fetchAndParse(okHttpClient, track.src, track.headers)
             updateSubtitleCuesNow()
         }
     }
