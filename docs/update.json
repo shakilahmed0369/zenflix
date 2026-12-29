@@ -1,56 +1,56 @@
 {
-    "versionTag":  "v1.0.4",
-    "versionName":  "1.0.4",
-    "releaseNotes":  "Phosphor icons across Mobile \u0026 TV, floating frosted-glass navigation bar with instant tab switching, shimmer loading skeletons, unified glossy pills \u0026 search bar alignment, and red default profile avatar.",
-    "releasePageUrl":  "https://github.com/shakilahmed0369/zenflix/releases/tag/v1.0.4",
+    "versionTag":  "v1.0.5",
+    "versionName":  "1.0.5",
+    "releaseNotes":  "Widescreen 10-foot Android TV redesign featuring floating frosted-glass navigation, instant tab switching, viewport-anchored hero spotlights, shimmer skeletons, glossy filter decks, and updated Detail/Player/Library panels.",
+    "releasePageUrl":  "https://github.com/shakilahmed0369/zenflix/releases/tag/v1.0.5",
     "assets":  [
                    {
                        "name":  "app-mobile-universal-release.apk",
-                       "url":  "https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.4/app-mobile-universal-release.apk",
-                       "size":  7058718,
-                       "sha256":  "8758a0461c55a12f8b854f0f0f041a8cfab0b0d726f7698e1dee86d2a31b89f9"
+                       "url":  "https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.5/app-mobile-universal-release.apk",
+                       "size":  7058701,
+                       "sha256":  "ef0596b8e5d25eade14077af192ff69986824ab3795f08eb442b9cd7e747866f"
                    },
                    {
                        "name":  "app-mobile-arm64-v8a-release.apk",
-                       "url":  "https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.4/app-mobile-arm64-v8a-release.apk",
-                       "size":  4852744,
-                       "sha256":  "820be8038eca4f4240b1273e905270809bc68e7035d74f4e2be6e846eb987eed"
+                       "url":  "https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.5/app-mobile-arm64-v8a-release.apk",
+                       "size":  4852727,
+                       "sha256":  "35674847108c22824c725d4b6f7ba4d5da5083b77af6b619252e39893c6b5a3e"
                    },
                    {
                        "name":  "app-mobile-armeabi-v7a-release.apk",
-                       "url":  "https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.4/app-mobile-armeabi-v7a-release.apk",
-                       "size":  4839952,
-                       "sha256":  "c4d7640879e3b56aa29f46dcfade10ff6bb9758309bba20c6d7ab2f2df84665b"
+                       "url":  "https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.5/app-mobile-armeabi-v7a-release.apk",
+                       "size":  4839929,
+                       "sha256":  "6278096f2a9f5f416d81ff15d70247e165f1b566a81702318483139684b53ba4"
                    },
                    {
                        "name":  "app-mobile-x86_64-release.apk",
-                       "url":  "https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.4/app-mobile-x86_64-release.apk",
-                       "size":  4863210,
-                       "sha256":  "d79a6f39138057c41c642a26567103d7ed1718e8665be32e45ce63b715df1120"
+                       "url":  "https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.5/app-mobile-x86_64-release.apk",
+                       "size":  4863180,
+                       "sha256":  "a7b13e1619dae503228ca80d4fd83651955ce6a1abf1b254e379f7cbcc3ea295"
                    },
                    {
                        "name":  "app-tv-universal-release.apk",
-                       "url":  "https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.4/app-tv-universal-release.apk",
-                       "size":  6810047,
-                       "sha256":  "64c71a18ed1bc645a9661fab1ce08c077ecb54db6c73a7e7a0e1fb09c890b241"
+                       "url":  "https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.5/app-tv-universal-release.apk",
+                       "size":  6879866,
+                       "sha256":  "ec1aeb8a397151baca0a5c4a41396f840bab747e955c897db4613309eade2b1b"
                    },
                    {
                        "name":  "app-tv-arm64-v8a-release.apk",
-                       "url":  "https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.4/app-tv-arm64-v8a-release.apk",
-                       "size":  4604071,
-                       "sha256":  "d402376d8cb1887a2967e4a4ef7befff0a42831c6e9c63bce14655f5feaef4ad"
+                       "url":  "https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.5/app-tv-arm64-v8a-release.apk",
+                       "size":  4673897,
+                       "sha256":  "08664124e3233ab86fc720eed24a77f57af04da8b81051b72a9776e08a964f30"
                    },
                    {
                        "name":  "app-tv-armeabi-v7a-release.apk",
-                       "url":  "https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.4/app-tv-armeabi-v7a-release.apk",
-                       "size":  4591273,
-                       "sha256":  "b5fb19fc876bafed460a5c2378bc84cd893cae584e72d257dc6fd13f42f23687"
+                       "url":  "https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.5/app-tv-armeabi-v7a-release.apk",
+                       "size":  4661092,
+                       "sha256":  "bfc4b1bb4ed8d4071bb30b8adbd834e14ef48ca3cd5251ef134cafec3d544161"
                    },
                    {
                        "name":  "app-tv-x86_64-release.apk",
-                       "url":  "https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.4/app-tv-x86_64-release.apk",
-                       "size":  4614524,
-                       "sha256":  "b7517db7c396843a687019f6c60b587a4c54ae0f2a6dc0c496e51aae734efb35"
+                       "url":  "https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.5/app-tv-x86_64-release.apk",
+                       "size":  4684350,
+                       "sha256":  "0c280849a2dd21dda77076695bbbd4a4f43b7796ac9d060af0cd6b022bf140a8"
                    }
                ]
 }
