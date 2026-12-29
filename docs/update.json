@@ -1,56 +1,56 @@
 {
-    "versionTag":  "v1.0.2",
-    "versionName":  "1.0.2",
-    "releaseNotes":  "Fix mobile Home tab navigation, add VidSrc embed playback updates, and preserve playback position when switching sources.",
-    "releasePageUrl":  "https://github.com/shakilahmed0369/zenflix/releases/tag/v1.0.2",
+    "versionTag":  "v1.0.3",
+    "versionName":  "1.0.3",
+    "releaseNotes":  "Verify GitHub CI/CD pipeline and in-app update notifications.",
+    "releasePageUrl":  "https://github.com/shakilahmed0369/zenflix/releases/tag/v1.0.3",
     "assets":  [
                    {
                        "name":  "app-mobile-universal-release.apk",
-                       "url":  "https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.2/app-mobile-universal-release.apk",
-                       "size":  6984866,
-                       "sha256":  "0d5dc9468f4433ff22c71e5bba60c265b3cde68cbdf4922b35b03e8c6d4cde32"
+                       "url":  "https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.3/app-mobile-universal-release.apk",
+                       "size":  6984875,
+                       "sha256":  "6c1a29457a026acea5ee6ad315b5a65c62d6f9e2321bd6afa343cb1ceb74a9ce"
                    },
                    {
                        "name":  "app-mobile-arm64-v8a-release.apk",
-                       "url":  "https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.2/app-mobile-arm64-v8a-release.apk",
-                       "size":  4778886,
-                       "sha256":  "5910d9ff14034242528d7458e9ef4f3eb740649e526a91344dfca1bff86c16ef"
+                       "url":  "https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.3/app-mobile-arm64-v8a-release.apk",
+                       "size":  4778889,
+                       "sha256":  "566f430a9fa4f0b4d4f44140d7e566eaedc3d23c649d9317ca46b4d4969d31d5"
                    },
                    {
                        "name":  "app-mobile-armeabi-v7a-release.apk",
-                       "url":  "https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.2/app-mobile-armeabi-v7a-release.apk",
-                       "size":  4766088,
-                       "sha256":  "f537e66ee3b561996f5ae267461d82591ecf0c4be4f5d58c1095b85e419e4679"
+                       "url":  "https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.3/app-mobile-armeabi-v7a-release.apk",
+                       "size":  4766097,
+                       "sha256":  "054444278a04b8eb291b68aef1dd28d44355b724e017bd0ca637b66df3f7eb6f"
                    },
                    {
                        "name":  "app-mobile-x86_64-release.apk",
-                       "url":  "https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.2/app-mobile-x86_64-release.apk",
-                       "size":  4789339,
-                       "sha256":  "51f6b962d2b74b46d7a4b4d34a0ade37dbf270d0c1840c49638f1d33853938ee"
+                       "url":  "https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.3/app-mobile-x86_64-release.apk",
+                       "size":  4789346,
+                       "sha256":  "3710f84108bdac17b2147b0d9a237c50996cc162929958bba1db483bc04f4a01"
                    },
                    {
                        "name":  "app-tv-universal-release.apk",
-                       "url":  "https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.2/app-tv-universal-release.apk",
+                       "url":  "https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.3/app-tv-universal-release.apk",
                        "size":  6796363,
-                       "sha256":  "67c8b8560751bfab33c1014219513039e336e6fbaa091494b43deaace2de4ede"
+                       "sha256":  "cbd8d60aaa31506db6d31958f72b4d590ab7c6316cd7a92ffdba2b9ccd5786ee"
                    },
                    {
                        "name":  "app-tv-arm64-v8a-release.apk",
-                       "url":  "https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.2/app-tv-arm64-v8a-release.apk",
-                       "size":  4590379,
-                       "sha256":  "e76f92c390a664d75dbcc37c29e3fbe9ed100bd67ccaefc0eac9f5c66d4e7d7c"
+                       "url":  "https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.3/app-tv-arm64-v8a-release.apk",
+                       "size":  4590380,
+                       "sha256":  "f15b874e90985a82ec5187a37ae653caa20bf218634acdfc5dfda8c4af19d8bc"
                    },
                    {
                        "name":  "app-tv-armeabi-v7a-release.apk",
-                       "url":  "https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.2/app-tv-armeabi-v7a-release.apk",
-                       "size":  4577583,
-                       "sha256":  "124fd5a5297b318973592abac712e6400b22eebe4c5586fbcd2754211756795c"
+                       "url":  "https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.3/app-tv-armeabi-v7a-release.apk",
+                       "size":  4577584,
+                       "sha256":  "45b7b2f18784c8dc06beafe7580906f3b7632601ddf75debda8e363f90a447e0"
                    },
                    {
                        "name":  "app-tv-x86_64-release.apk",
-                       "url":  "https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.2/app-tv-x86_64-release.apk",
+                       "url":  "https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.3/app-tv-x86_64-release.apk",
                        "size":  4600840,
-                       "sha256":  "7c4b8fcfc4f69a840a677f31577ef557332942419a6a711026269c50737d13e2"
+                       "sha256":  "ccaa36150e695e0233720679f6ac06409d45e538d0710e065895712e25196e31"
                    }
                ]
 }
