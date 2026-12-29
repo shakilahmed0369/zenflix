@@ -47,7 +47,9 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -69,7 +71,11 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.delay
 import coil3.compose.AsyncImage
 import com.zenflix.core.model.AppUpdateInfo
 import com.zenflix.core.model.HomeRail
@@ -98,6 +104,7 @@ import com.zenflix.core.ui.vm.SearchSort
 import com.zenflix.core.ui.vm.SearchViewModel
 import com.zenflix.core.ui.vm.SearchYearRange
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MobileHomeScreen(
     vm: HomeViewModel,
@@ -112,6 +119,17 @@ fun MobileHomeScreen(
     val state by vm.uiState.collectAsStateWithLifecycle()
     val isLite = LocalLiteMode.current
     val bottomClearance = LocalBottomOverlayPadding.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                vm.refreshIfStale()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     if (state.isLoading && state.rails.isEmpty()) {
         HomeSkeleton(bottomClearance = bottomClearance)
@@ -128,17 +146,22 @@ fun MobileHomeScreen(
         ) {
             Text(state.error ?: "Error loading Flicx", color = ZenflixColors.OnSurface)
             Spacer(Modifier.height(12.dp))
-            Button(onClick = vm::loadHome) { Text("Retry") }
+            Button(onClick = { vm.loadHome() }) { Text("Retry") }
         }
         return
     }
 
-    LazyColumn(
+    PullToRefreshBox(
+        isRefreshing = state.isRefreshing,
+        onRefresh = { vm.loadHome(isUserRefresh = true) },
         modifier = Modifier
             .fillMaxSize()
-            .background(ZenflixColors.Background),
-        contentPadding = PaddingValues(bottom = bottomClearance + 16.dp)
+            .background(ZenflixColors.Background)
     ) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = bottomClearance + 16.dp)
+        ) {
         // Top Header Overlay
         item(key = "header") {
             Row(
@@ -227,10 +250,21 @@ fun MobileHomeScreen(
             }
         }
 
-        // Hero Carousel
+        // Hero Carousel (auto-rotates every 5s when idle)
         if (state.heroItems.isNotEmpty()) {
             item(key = "hero") {
                 val pagerState = rememberPagerState(pageCount = { state.heroItems.size })
+                LaunchedEffect(state.heroItems.size) {
+                    if (state.heroItems.size > 1) {
+                        while (true) {
+                            delay(5_000L)
+                            if (!pagerState.isScrollInProgress) {
+                                val next = (pagerState.currentPage + 1) % state.heroItems.size
+                                pagerState.animateScrollToPage(next)
+                            }
+                        }
+                    }
+                }
                 Column {
                     HorizontalPager(
                         state = pagerState,
@@ -342,6 +376,26 @@ fun MobileHomeScreen(
                             }
                         }
                     }
+                    if (state.heroItems.size > 1) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 10.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            state.heroItems.forEachIndexed { idx, _ ->
+                                val active = idx == pagerState.currentPage
+                                Box(
+                                    modifier = Modifier
+                                        .padding(horizontal = 3.dp)
+                                        .size(width = if (active) 18.dp else 6.dp, height = 6.dp)
+                                        .clip(CircleShape)
+                                        .background(if (active) Color.White else Color.White.copy(alpha = 0.28f))
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -403,6 +457,7 @@ fun MobileHomeScreen(
                     }
                 }
             }
+        }
         }
     }
 }

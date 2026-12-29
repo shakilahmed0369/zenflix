@@ -41,6 +41,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -73,6 +74,9 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Border
 import androidx.tv.material3.Button
@@ -113,6 +117,7 @@ import com.zenflix.core.ui.vm.SearchViewModel
 import com.zenflix.core.ui.vm.SearchYearRange
 import com.zenflix.core.ui.vm.TonightUiState
 import com.zenflix.core.ui.vm.TonightViewModel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
@@ -124,9 +129,19 @@ fun TvHomeScreen(
     onMoveUpToTopBar: () -> Unit = {}
 ) {
     val state by vm.uiState.collectAsStateWithLifecycle()
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                vm.refreshIfStale()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     TvHomeContent(
         state = state,
-        onRetry = vm::loadHome,
+        onRetry = { vm.loadHome() },
         onOpenTitle = onOpenTitle,
         onPlayTitle = onPlayTitle,
         moveDownToContentNonce = moveDownToContentNonce,
@@ -215,10 +230,19 @@ fun TvHomeContent(
     val sectionFirstFocusRequesters = remember(sectionCount) { List(sectionCount) { FocusRequester() } }
     val heroLazyOffset = if (hero != null) 1 else 0
 
-    LaunchedEffect(hero?.id) {
+    LaunchedEffect(hero != null) {
         if (hero != null && listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0) {
             withFrameNanos {}
             runCatching { heroPlayFocus.requestFocus() }
+        }
+    }
+
+    LaunchedEffect(state.heroItems.size, listState.firstVisibleItemIndex) {
+        if (state.heroItems.size > 1 && listState.firstVisibleItemIndex == 0) {
+            while (true) {
+                delay(5_000L)
+                heroIdx = (heroIdx + 1) % state.heroItems.size
+            }
         }
     }
 

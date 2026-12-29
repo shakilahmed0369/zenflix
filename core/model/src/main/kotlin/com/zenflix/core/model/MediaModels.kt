@@ -66,6 +66,13 @@ data class TitleCard(
     val isAnime: Boolean get() = anime == 1 || animeFlag == 1 || id.startsWith("al")
     val isUhd: Boolean get() = uhd == 1
     val isAvailableToPlay: Boolean get() = isPlayable != 0 || id.startsWith("al") || id == "onepace"
+    val isAdultContent: Boolean
+        get() = (age ?: 0) >= 18 ||
+            genres.any { g ->
+                g.equals("Hentai", ignoreCase = true) ||
+                    g.equals("Erotica", ignoreCase = true) ||
+                    g.equals("Adult", ignoreCase = true)
+            }
 }
 
 @Serializable

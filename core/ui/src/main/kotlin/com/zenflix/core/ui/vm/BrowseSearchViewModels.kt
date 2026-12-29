@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.zenflix.core.data.CatalogRepository
 import com.zenflix.core.data.ProfileRepository
 import com.zenflix.core.data.UserDataRepository
+import com.zenflix.core.database.ZenflixPrefs
 import com.zenflix.core.model.BrowseFilter
 import com.zenflix.core.model.TitleCard
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -16,6 +17,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -35,7 +37,8 @@ data class BrowseUiState(
 @HiltViewModel
 class BrowseViewModel @Inject constructor(
     private val catalogRepo: CatalogRepository,
-    private val profileRepo: ProfileRepository
+    private val profileRepo: ProfileRepository,
+    private val prefs: ZenflixPrefs
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(BrowseUiState())
@@ -106,9 +109,10 @@ class BrowseViewModel @Inject constructor(
                 else it.copy(isLoadingMore = true, error = null)
             }
             val profile = profileRepo.getActiveProfileSnapshot()
+            val allowAdultAnime = prefs.settings.first().allowAdultAnimeSources && !profile.isKids
             runCatching { catalogRepo.browse(_state.value.filter, offset = offset, size = 40) }
                 .onSuccess { resp ->
-                    val filtered = catalogRepo.filterForProfile(resp.items, profile)
+                    val filtered = catalogRepo.filterForProfile(resp.items, profile, allowAdultAnime)
                     _state.update { cur ->
                         val merged = if (reset) filtered else (cur.items + filtered).distinctBy { it.id }
                         cur.copy(
@@ -270,7 +274,8 @@ data class SearchUiState(
 class SearchViewModel @Inject constructor(
     private val catalogRepo: CatalogRepository,
     private val profileRepo: ProfileRepository,
-    private val userDataRepo: UserDataRepository
+    private val userDataRepo: UserDataRepository,
+    private val prefs: ZenflixPrefs
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(SearchUiState())
@@ -336,8 +341,9 @@ class SearchViewModel @Inject constructor(
         }
         searchJob = viewModelScope.launch {
             val profile = profileRepo.getActiveProfileSnapshot()
+            val allowAdultAnime = prefs.settings.first().allowAdultAnimeSources && !profile.isKids
             val localTask = async {
-                val instant = runCatching { catalogRepo.searchInstantLocal(trimmed, profile) }
+                val instant = runCatching { catalogRepo.searchInstantLocal(trimmed, profile, allowAdultAnime) }
                     .getOrDefault(emptyList())
                 if (indexGenres.isEmpty()) {
                     indexGenres = runCatching { catalogRepo.getIndexGenres() }.getOrDefault(emptyList())
@@ -355,7 +361,7 @@ class SearchViewModel @Inject constructor(
                 delay(250L)
                 runCatching { catalogRepo.searchRemote(trimmed, offset = 0, size = 80) }
                     .onSuccess { resp ->
-                        val filteredForProfile = catalogRepo.filterForProfile(resp.items, profile)
+                        val filteredForProfile = catalogRepo.filterForProfile(resp.items, profile, allowAdultAnime)
                         _state.update { cur ->
                             val filteredRemote = applySearchFilters(filteredForProfile, cur.filter, indexGenres)
                             cur.copy(

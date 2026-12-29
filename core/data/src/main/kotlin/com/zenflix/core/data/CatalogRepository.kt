@@ -90,7 +90,11 @@ class CatalogRepository @Inject constructor(
         }
     }
 
-    suspend fun searchInstantLocal(query: String, profile: UserProfile): List<TitleCard> {
+    suspend fun searchInstantLocal(
+        query: String,
+        profile: UserProfile,
+        allowAdultAnime: Boolean = false
+    ): List<TitleCard> {
         val q = query.trim()
         if (q.length < 2) return emptyList()
         warmLocalSearchIndex()
@@ -110,7 +114,7 @@ class CatalogRepository @Inject constructor(
                     }
                 }
             }
-            filterForProfile(matches, profile).take(60)
+            filterForProfile(matches, profile, allowAdultAnime).take(60)
         }
         return if (OnePaceProvider.matchesQuery(q)) {
             val paceCard = runCatching { onePaceProvider.buildTitleCard() }.getOrNull()
@@ -193,11 +197,27 @@ class CatalogRepository @Inject constructor(
     suspend fun getDirectFilesAtDirectory(dirUrl: String): List<DirectFileEntry> =
         api.getDirectFilesAtDirectory(dirUrl)
 
-    fun filterForProfile(items: List<TitleCard>, profile: UserProfile): List<TitleCard> {
-        val maxAge = profile.kidMaxAge ?: return items
+    fun filterForProfile(
+        items: List<TitleCard>,
+        profile: UserProfile,
+        allowAdultAnime: Boolean = false
+    ): List<TitleCard> {
+        val adultGenreIdx = memoryIndex?.genres?.indexOfFirst {
+            it.equals("Adult", ignoreCase = true) ||
+                it.equals("Hentai", ignoreCase = true) ||
+                it.equals("Erotica", ignoreCase = true)
+        } ?: -1
+        val maxAge = profile.kidMaxAge
         return items.filter { card ->
-            val age = card.age ?: 0
-            age in 1..maxAge
+            val hasAdultTag = card.isAdultContent || (adultGenreIdx >= 0 && adultGenreIdx in card.genreIndices)
+            if (maxAge != null) {
+                val age = card.age ?: 0
+                age in 1..maxAge && !hasAdultTag
+            } else if (!allowAdultAnime && card.isAnime && hasAdultTag) {
+                false
+            } else {
+                true
+            }
         }
     }
 }
