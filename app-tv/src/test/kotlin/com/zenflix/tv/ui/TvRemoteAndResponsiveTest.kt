@@ -5,10 +5,15 @@ import android.content.pm.PackageManager
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -397,6 +402,15 @@ class TvRemoteAndResponsiveTest {
         composeRule.onNodeWithText("Auto (720p)").assertIsDisplayed().pressRemoteSelect()
         composeRule.onNodeWithText("1080p").assertIsDisplayed().pressRemoteSelect()
         assertEquals(1080, chosenQuality?.height)
+        composeRule.onNodeWithText("Auto (720p)").assertIsFocused()
+
+        // Open Sources drawer -> auto-focuses first source; Back closes drawer and restores focus to Sources
+        composeRule.onNodeWithText("Sources").assertIsDisplayed().pressRemoteSelect()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Beamcube Primary (1080p)").assertIsDisplayed().assertIsFocused()
+        composeRule.onRoot().performKeyInput { pressKey(Key.Back) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Sources").assertIsFocused()
 
         // Back hides HUD, then D-pad Right seeks +10s and displays +10s pill
         composeRule.onRoot().performKeyInput { pressKey(Key.Back) }
@@ -469,5 +483,154 @@ class TvRemoteAndResponsiveTest {
 
         composeRule.onNodeWithText("Me").assertIsDisplayed().pressRemoteSelect()
         assertTrue(openedProfiles)
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-xhdpi")
+    fun tvHome_topBarRoundTrip_andHeroScrollRecovery() {
+        val hero = sampleCard("tt_hero", "Dexter Resurrection", isSeries = true)
+        val rails = (1..4).map { r ->
+            HomeRail(id = "r$r", title = "Rail $r", items = listOf(sampleCard("tt_${r}_1", "Show $r")))
+        }
+        val tabs = listOf(
+            TvNavTab("tv_home", "Home", ZenflixIcons.Home, ZenflixIcons.HomeFill),
+            TvNavTab("tv_browse", "Browse", ZenflixIcons.Browse, ZenflixIcons.BrowseFill)
+        )
+
+        composeRule.setContent {
+            ZenflixTheme {
+                val hazeState = rememberHazeState(blurEnabled = false)
+                val metrics = rememberTvMetrics()
+                val tabRequesters = remember { List(tabs.size) { FocusRequester() } }
+                var downNonce by remember { mutableIntStateOf(0) }
+
+                Box(Modifier.fillMaxSize()) {
+                    CompositionLocalProvider(LocalTvTopBarClearance provides metrics.topBarClearance) {
+                        TvHomeContent(
+                            state = HomeUiState(
+                                isLoading = false,
+                                heroItems = listOf(hero),
+                                rails = rails
+                            ),
+                            onRetry = {},
+                            onOpenTitle = {},
+                            onPlayTitle = { _, _, _ -> },
+                            moveDownToContentNonce = downNonce,
+                            onMoveUpToTopBar = { runCatching { tabRequesters[0].requestFocus() } }
+                        )
+                    }
+                    TvFloatingTopBar(
+                        tabs = tabs,
+                        selectedIdx = 0,
+                        activeProfile = UserProfile("main", "Me", 357),
+                        updateState = AppUpdateUiState(),
+                        hazeState = hazeState,
+                        metrics = metrics,
+                        onSelectTab = {},
+                        onOpenProfiles = {},
+                        onOpenUpdateDialog = {},
+                        tabFocusRequesters = tabRequesters,
+                        onMoveDownToContent = { downNonce++ },
+                        modifier = Modifier.align(Alignment.TopCenter)
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Hero Play receives initial focus
+        composeRule.onNodeWithText("Play").assertIsDisplayed().assertIsFocused()
+
+        // D-pad Up from Hero Play -> TopBar Home tab
+        composeRule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionUp) }
+        composeRule.onNodeWithText("Home").assertIsFocused()
+
+        // D-pad Down from Home tab -> back to Hero Play
+        composeRule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionDown) }
+        composeRule.onNodeWithText("Play").assertIsDisplayed().assertIsFocused()
+
+        // D-pad Down past Hero through all 4 rails (scrolling Hero off-screen)
+        repeat(4) {
+            composeRule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionDown) }
+            composeRule.waitForIdle()
+        }
+        composeRule.onNodeWithText("Show 4").assertIsDisplayed().assertIsFocused()
+
+        // D-pad Up all the way back to top -> restores & focuses Hero Play, then Up -> Home tab
+        repeat(4) {
+            composeRule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionUp) }
+            composeRule.waitForIdle()
+        }
+        composeRule.onNodeWithText("Play").assertIsDisplayed().assertIsFocused()
+
+        composeRule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionUp) }
+        composeRule.onNodeWithText("Home").assertIsFocused()
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-xhdpi")
+    fun tvSearch_cursorAtEndOnRefocus_backspaceDeletes_andDpadUpEscapesToTopBar() {
+        val tabs = listOf(
+            TvNavTab("tv_home", "Home", ZenflixIcons.Home, ZenflixIcons.HomeFill),
+            TvNavTab("tv_search", "Search", ZenflixIcons.Search, ZenflixIcons.SearchFill)
+        )
+        var searchState by mutableStateOf(SearchUiState(query = "Dexter"))
+
+        composeRule.setContent {
+            ZenflixTheme {
+                val hazeState = rememberHazeState(blurEnabled = false)
+                val metrics = rememberTvMetrics()
+                val tabRequesters = remember { List(tabs.size) { FocusRequester() } }
+                var downNonce by remember { mutableIntStateOf(0) }
+
+                Box(Modifier.fillMaxSize()) {
+                    CompositionLocalProvider(LocalTvTopBarClearance provides metrics.topBarClearance) {
+                        TvSearchContent(
+                            state = searchState,
+                            recentSearches = emptyList(),
+                            onQueryChange = { q -> searchState = searchState.copy(query = q) },
+                            onUpdateFilter = {},
+                            onResetFilters = {},
+                            onOpenTitle = {},
+                            moveDownToContentNonce = downNonce,
+                            onMoveUpToTopBar = { runCatching { tabRequesters[1].requestFocus() } }
+                        )
+                    }
+                    TvFloatingTopBar(
+                        tabs = tabs,
+                        selectedIdx = 1,
+                        activeProfile = UserProfile("main", "Me", 357),
+                        updateState = AppUpdateUiState(),
+                        hazeState = hazeState,
+                        metrics = metrics,
+                        onSelectTab = {},
+                        onOpenProfiles = {},
+                        onOpenUpdateDialog = {},
+                        tabFocusRequesters = tabRequesters,
+                        onMoveDownToContent = { downNonce++ },
+                        modifier = Modifier.align(Alignment.TopCenter)
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Move from Search tab down into Search field, then Down to All chip, then Up back into Search field
+        composeRule.onNodeWithText("Search").pressRemoteSelect()
+        composeRule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionDown) }
+        composeRule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionDown) }
+        composeRule.onNodeWithText("All").assertIsFocused()
+
+        composeRule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionUp) }
+        composeRule.waitForIdle()
+
+        // Backspace should delete the LAST character ('r') because cursor moved to the end, not index 0
+        composeRule.onNode(isFocused()).performKeyInput { pressKey(Key.Backspace) }
+        composeRule.waitForIdle()
+        assertEquals("Dexte", searchState.query)
+
+        // D-pad Up from Search input should escape straight to the Search navigation tab
+        composeRule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionUp) }
+        composeRule.onNodeWithText("Search").assertIsFocused()
     }
 }

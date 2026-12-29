@@ -7,6 +7,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,10 +37,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
@@ -48,6 +52,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Border
+import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.ClickableSurfaceDefaults
@@ -81,22 +86,30 @@ import dev.chrisbanes.haze.hazeEffect
 val LocalTvTopBarClearance = compositionLocalOf { 0.dp }
 
 @OptIn(ExperimentalFoundationApi::class)
-internal val TvViewportBringIntoViewSpec = object : BringIntoViewSpec {
+internal fun tvBringIntoViewSpec(
+    topPaddingPx: Float = 0f,
+    bottomPaddingPx: Float = 24f
+): BringIntoViewSpec = object : BringIntoViewSpec {
     override fun calculateScrollDistance(
         offset: Float,
         size: Float,
         containerSize: Float
     ): Float {
-        val leadingEdge = offset
+        if (containerSize <= 0f) return 0f
+        val paddedStart = topPaddingPx.coerceAtMost(containerSize * 0.25f)
+        val paddedEnd = (containerSize - bottomPaddingPx).coerceAtLeast(paddedStart + 1f)
         val trailingEdge = offset + size
         return when {
-            leadingEdge >= 0f && trailingEdge <= containerSize -> 0f
-            size > containerSize && leadingEdge <= 0f && trailingEdge >= containerSize -> 0f
-            leadingEdge < 0f -> leadingEdge
-            else -> trailingEdge - containerSize
+            offset >= paddedStart && trailingEdge <= paddedEnd -> 0f
+            size >= (paddedEnd - paddedStart) && offset <= paddedStart && trailingEdge >= containerSize -> 0f
+            offset < paddedStart -> offset - paddedStart
+            else -> trailingEdge - paddedEnd
         }
     }
 }
+
+@OptIn(ExperimentalFoundationApi::class)
+internal val TvViewportBringIntoViewSpec = tvBringIntoViewSpec(topPaddingPx = 0f, bottomPaddingPx = 0f)
 
 data class TvNavTab(
     val route: String,
@@ -182,6 +195,8 @@ fun TvFloatingTopBar(
     onSelectTab: (String) -> Unit,
     onOpenProfiles: () -> Unit,
     onOpenUpdateDialog: () -> Unit,
+    tabFocusRequesters: List<FocusRequester> = emptyList(),
+    onMoveDownToContent: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val isLite = LocalLiteMode.current
@@ -193,6 +208,16 @@ fun TvFloatingTopBar(
                 Color.White.copy(alpha = 0.06f)
             )
         )
+    }
+    val interceptDown = Modifier.onPreviewKeyEvent { ev ->
+        if (ev.nativeKeyEvent.action == android.view.KeyEvent.ACTION_DOWN &&
+            ev.nativeKeyEvent.keyCode == android.view.KeyEvent.KEYCODE_DPAD_DOWN
+        ) {
+            onMoveDownToContent()
+            true
+        } else {
+            false
+        }
     }
 
     Box(
@@ -211,7 +236,9 @@ fun TvFloatingTopBar(
             )
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .focusGroup(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -260,24 +287,26 @@ fun TvFloatingTopBar(
             ) {
                 tabs.forEachIndexed { idx, tab ->
                     val isSelected = selectedIdx == idx
+                    val focusReqModifier = tabFocusRequesters.getOrNull(idx)?.let { Modifier.focusRequester(it) } ?: Modifier
                     Surface(
                         onClick = { onSelectTab(tab.route) },
                         shape = ClickableSurfaceDefaults.shape(CircleShape),
-                        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f),
+                        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.06f),
                         colors = ClickableSurfaceDefaults.colors(
-                            containerColor = if (isSelected) Color.White.copy(alpha = 0.16f) else Color.Transparent,
+                            containerColor = if (isSelected) Color.White.copy(alpha = 0.14f) else Color.Transparent,
                             contentColor = if (isSelected) Color.White else ZenflixColors.OnSurfaceMuted,
-                            focusedContainerColor = if (isSelected) ZenflixColors.Primary else Color.White.copy(alpha = 0.22f),
+                            focusedContainerColor = if (isSelected) ZenflixColors.Primary else Color.White.copy(alpha = 0.24f),
                             focusedContentColor = Color.White
                         ),
                         border = ClickableSurfaceDefaults.border(
                             border = if (isSelected) {
-                                Border(BorderStroke(0.85.dp, Color.White.copy(alpha = 0.24f)))
+                                Border(BorderStroke(0.75.dp, ZenflixColors.Primary.copy(alpha = 0.65f)))
                             } else {
                                 Border.None
                             },
-                            focusedBorder = Border(BorderStroke(1.5.dp, Color.White))
-                        )
+                            focusedBorder = Border(BorderStroke(2.dp, Color.White))
+                        ),
+                        modifier = focusReqModifier.then(interceptDown)
                     ) {
                         Row(
                             modifier = Modifier.padding(
@@ -311,10 +340,12 @@ fun TvFloatingTopBar(
                 updateState.latestInfo?.let { info ->
                     OutlinedButton(
                         onClick = onOpenUpdateDialog,
+                        colors = tvGlassButtonColors(),
                         border = OutlinedButtonDefaults.border(
                             border = Border(BorderStroke(1.dp, ZenflixColors.Secondary.copy(alpha = 0.5f))),
                             focusedBorder = Border(BorderStroke(2.dp, Color.White))
-                        )
+                        ),
+                        modifier = interceptDown
                     ) {
                         Box {
                             Icon(
@@ -349,7 +380,8 @@ fun TvFloatingTopBar(
                     border = ClickableSurfaceDefaults.border(
                         border = Border(BorderStroke(1.dp, Color.White.copy(alpha = 0.16f))),
                         focusedBorder = Border(BorderStroke(2.dp, Color.White))
-                    )
+                    ),
+                    modifier = interceptDown
                 ) {
                     Row(
                         modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 4.dp, end = if (metrics.isCompact) 8.dp else 12.dp),
@@ -389,6 +421,40 @@ fun TvFloatingTopBar(
         }
     }
 }
+
+@Composable
+fun tvPrimaryButtonColors(
+    containerColor: Color = ZenflixColors.Primary,
+    contentColor: Color = Color.White
+) = ButtonDefaults.colors(
+    containerColor = containerColor,
+    contentColor = contentColor,
+    focusedContainerColor = Color.White,
+    focusedContentColor = Color.Black
+)
+
+@Composable
+fun tvGlassButtonColors(isActive: Boolean = false) = OutlinedButtonDefaults.colors(
+    containerColor = if (isActive) {
+        ZenflixColors.Primary.copy(alpha = 0.34f)
+    } else {
+        ZenflixColors.SurfaceElevated.copy(alpha = 0.88f)
+    },
+    contentColor = Color.White,
+    focusedContainerColor = Color.White,
+    focusedContentColor = Color.Black
+)
+
+@Composable
+fun tvGlassButtonBorder(isActive: Boolean = false) = OutlinedButtonDefaults.border(
+    border = Border(
+        BorderStroke(
+            width = if (isActive) 1.5.dp else 1.dp,
+            color = if (isActive) ZenflixColors.Secondary.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.28f)
+        )
+    ),
+    focusedBorder = Border(BorderStroke(2.dp, Color.White))
+)
 
 @Composable
 fun TvGlassChip(
@@ -649,6 +715,8 @@ fun TvContinueWatchingCard(
                     progress = { cw.progressFraction.coerceIn(0f, 1f) },
                     color = ZenflixColors.Primary,
                     trackColor = Color.White.copy(alpha = 0.25f),
+                    gapSize = 0.dp,
+                    drawStopIndicator = {},
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
@@ -733,6 +801,8 @@ fun TvEpisodeCard(
                         progress = { progressFraction.coerceIn(0f, 1f) },
                         color = ZenflixColors.Primary,
                         trackColor = Color.White.copy(alpha = 0.25f),
+                        gapSize = 0.dp,
+                        drawStopIndicator = {},
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .fillMaxWidth()

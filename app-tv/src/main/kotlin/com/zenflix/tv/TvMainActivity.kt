@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -18,6 +19,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -92,6 +94,10 @@ class TvMainActivity : ComponentActivity() {
 
                 val navController = rememberNavController()
                 var currentTab by rememberSaveable { mutableStateOf("tv_home") }
+                val tabDownNonces = remember { mutableStateMapOf<String, Int>() }
+                val triggerTabContentFocus: (String) -> Unit = { route ->
+                    tabDownNonces[route] = (tabDownNonces[route] ?: 0) + 1
+                }
                 val metrics = rememberTvMetrics(LocalConfiguration.current)
                 val hazeState = rememberHazeState(blurEnabled = !isLite)
 
@@ -103,7 +109,11 @@ class TvMainActivity : ComponentActivity() {
                         TvNavTab("tv_library", "Library & Tonight", ZenflixIcons.Library, ZenflixIcons.LibraryFill)
                     )
                 }
+                val tabFocusRequesters = remember(topTabs.size) { List(topTabs.size) { FocusRequester() } }
                 val selectedIdx = topTabs.indexOfFirst { it.route == currentTab }.coerceAtLeast(0)
+                val requestTopBarFocus: () -> Unit = {
+                    runCatching { tabFocusRequesters[selectedIdx].requestFocus() }
+                }
 
                 Box(
                     modifier = Modifier
@@ -118,6 +128,7 @@ class TvMainActivity : ComponentActivity() {
                         composable("tv_tabs") {
                             BackHandler(enabled = currentTab != "tv_home") {
                                 currentTab = "tv_home"
+                                triggerTabContentFocus("tv_home")
                             }
 
                             Box(modifier = Modifier.fillMaxSize()) {
@@ -132,15 +143,21 @@ class TvMainActivity : ComponentActivity() {
                                             "tv_home" -> TvHomeScreen(
                                                 vm = homeVm,
                                                 onOpenTitle = { id -> navController.navigate("tv_detail/$id") },
-                                                onPlayTitle = { id, s, e -> navController.navigate("tv_player/$id/${s ?: 0}/${e ?: 0}") }
+                                                onPlayTitle = { id, s, e -> navController.navigate("tv_player/$id/${s ?: 0}/${e ?: 0}") },
+                                                moveDownToContentNonce = tabDownNonces["tv_home"] ?: 0,
+                                                onMoveUpToTopBar = requestTopBarFocus
                                             )
                                             "tv_browse" -> TvBrowseScreen(
                                                 vm = browseVm,
-                                                onOpenTitle = { id -> navController.navigate("tv_detail/$id") }
+                                                onOpenTitle = { id -> navController.navigate("tv_detail/$id") },
+                                                moveDownToContentNonce = tabDownNonces["tv_browse"] ?: 0,
+                                                onMoveUpToTopBar = requestTopBarFocus
                                             )
                                             "tv_search" -> TvSearchScreen(
                                                 vm = searchVm,
-                                                onOpenTitle = { id -> navController.navigate("tv_detail/$id") }
+                                                onOpenTitle = { id -> navController.navigate("tv_detail/$id") },
+                                                moveDownToContentNonce = tabDownNonces["tv_search"] ?: 0,
+                                                onMoveUpToTopBar = requestTopBarFocus
                                             )
                                             "tv_library" -> TvTonightAndLibraryScreen(
                                                 tonightVm = tonightVm,
@@ -152,7 +169,9 @@ class TvMainActivity : ComponentActivity() {
                                                         currentVersionName = BuildConfig.VERSION_NAME,
                                                         flavor = AppFlavor.TV
                                                     )
-                                                }
+                                                },
+                                                moveDownToContentNonce = tabDownNonces["tv_library"] ?: 0,
+                                                onMoveUpToTopBar = requestTopBarFocus
                                             )
                                         }
                                     }
@@ -165,9 +184,20 @@ class TvMainActivity : ComponentActivity() {
                                     updateState = updateState,
                                     hazeState = hazeState,
                                     metrics = metrics,
-                                    onSelectTab = { route -> currentTab = route },
-                                    onOpenProfiles = { currentTab = "tv_library" },
+                                    onSelectTab = { route ->
+                                        if (currentTab == route) {
+                                            triggerTabContentFocus(route)
+                                        } else {
+                                            currentTab = route
+                                        }
+                                    },
+                                    onOpenProfiles = {
+                                        currentTab = "tv_library"
+                                        triggerTabContentFocus("tv_library")
+                                    },
                                     onOpenUpdateDialog = updateVm::openAvailableUpdateDialog,
+                                    tabFocusRequesters = tabFocusRequesters,
+                                    onMoveDownToContent = { triggerTabContentFocus(currentTab) },
                                     modifier = Modifier.align(Alignment.TopCenter)
                                 )
                             }

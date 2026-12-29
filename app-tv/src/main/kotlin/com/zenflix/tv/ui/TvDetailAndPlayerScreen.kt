@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -49,7 +50,9 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -102,6 +105,7 @@ import com.zenflix.core.ui.vm.DetailViewModel
 import com.zenflix.core.ui.vm.PlayerScreenUiState
 import com.zenflix.core.ui.vm.PlayerViewModel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
@@ -162,8 +166,17 @@ fun TvDetailContent(
             Text(state.error ?: "Failed to load title details", color = Color.White, fontSize = 16.sp)
             Spacer(Modifier.height(14.dp))
             Row(modifier = Modifier.focusGroup(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Button(onClick = onRetry, modifier = Modifier.focusRequester(retryFocus)) { Text("Retry") }
-                OutlinedButton(onClick = onBack) { Text("Back") }
+                Button(
+                    onClick = onRetry,
+                    colors = tvPrimaryButtonColors(),
+                    border = ButtonDefaults.border(focusedBorder = Border(BorderStroke(2.dp, Color.White))),
+                    modifier = Modifier.focusRequester(retryFocus)
+                ) { Text("Retry", fontWeight = FontWeight.Bold) }
+                OutlinedButton(
+                    onClick = onBack,
+                    colors = tvGlassButtonColors(),
+                    border = tvGlassButtonBorder()
+                ) { Text("Back") }
             }
         }
         return
@@ -177,9 +190,12 @@ fun TvDetailContent(
     val logoUrl = ImageUrlResolver.resolveLogo(card.logo, 400)
     val currentSeason = data.seasons.firstOrNull { it.number == state.selectedSeason }
     val playFocus = remember { FocusRequester() }
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
 
     CompositionLocalProvider(LocalBringIntoViewSpec provides TvViewportBringIntoViewSpec) {
     LazyColumn(
+        state = listState,
         modifier = Modifier
             .fillMaxSize()
             .background(ZenflixColors.Background),
@@ -187,6 +203,7 @@ fun TvDetailContent(
     ) {
         item(key = "tv_detail_hero") {
             LaunchedEffect(bundle.data.id) {
+                withFrameNanos {}
                 runCatching { playFocus.requestFocus() }
             }
             Box(Modifier.fillMaxWidth().height(metrics.detailHeroHeight)) {
@@ -339,7 +356,22 @@ fun TvDetailContent(
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = metrics.horizontalPadding),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.focusGroup()
+                        modifier = Modifier
+                            .focusGroup()
+                            .onPreviewKeyEvent { ev ->
+                                if (ev.nativeKeyEvent.action == KeyEvent.ACTION_DOWN &&
+                                    ev.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_DPAD_UP
+                                ) {
+                                    scope.launch {
+                                        if (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0) {
+                                            listState.animateScrollToItem(0)
+                                            withFrameNanos {}
+                                        }
+                                        runCatching { playFocus.requestFocus() }
+                                    }
+                                    true
+                                } else false
+                            }
                     ) {
                         items(data.seasons, key = { it.number }) { s ->
                             TvGlassChip(
@@ -353,7 +385,26 @@ fun TvDetailContent(
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = metrics.horizontalPadding),
                         horizontalArrangement = Arrangement.spacedBy(18.dp),
-                        modifier = Modifier.focusGroup()
+                        modifier = Modifier
+                            .focusGroup()
+                            .then(
+                                if (data.seasons.isEmpty()) {
+                                    Modifier.onPreviewKeyEvent { ev ->
+                                        if (ev.nativeKeyEvent.action == KeyEvent.ACTION_DOWN &&
+                                            ev.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_DPAD_UP
+                                        ) {
+                                            scope.launch {
+                                                if (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0) {
+                                                    listState.animateScrollToItem(0)
+                                                    withFrameNanos {}
+                                                }
+                                                runCatching { playFocus.requestFocus() }
+                                            }
+                                            true
+                                        } else false
+                                    }
+                                } else Modifier
+                            )
                     ) {
                         items(currentSeason.eps, key = { "${currentSeason.number}_${it.number}" }) { ep ->
                             val epKey = "s${currentSeason.number}e${ep.number}"
@@ -384,7 +435,26 @@ fun TvDetailContent(
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = metrics.horizontalPadding),
                         horizontalArrangement = Arrangement.spacedBy(18.dp),
-                        modifier = Modifier.focusGroup()
+                        modifier = Modifier
+                            .focusGroup()
+                            .then(
+                                if (data.seasons.isEmpty()) {
+                                    Modifier.onPreviewKeyEvent { ev ->
+                                        if (ev.nativeKeyEvent.action == KeyEvent.ACTION_DOWN &&
+                                            ev.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_DPAD_UP
+                                        ) {
+                                            scope.launch {
+                                                if (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0) {
+                                                    listState.animateScrollToItem(0)
+                                                    withFrameNanos {}
+                                                }
+                                                runCatching { playFocus.requestFocus() }
+                                            }
+                                            true
+                                        } else false
+                                    }
+                                } else Modifier
+                            )
                     ) {
                         items(bundle.similar, key = { it.id }) { sim ->
                             TvFocusPosterCard(card = sim, widthDp = metrics.posterWidth, onClick = { onOpenTitle(sim.id) })
@@ -518,7 +588,34 @@ fun TvPlayerContent(
     var hudInteractionNonce by remember { mutableIntStateOf(0) }
     val rootFocus = remember { FocusRequester() }
     val playBtnFocus = remember { FocusRequester() }
+    val qualityBtnFocus = remember { FocusRequester() }
+    val sourcesBtnFocus = remember { FocusRequester() }
+    val audioSubsBtnFocus = remember { FocusRequester() }
+    val speedBtnFocus = remember { FocusRequester() }
+    val drawerFirstFocus = remember { FocusRequester() }
     val errorRetryFocus = remember { FocusRequester() }
+
+    val focusDrawerTrigger: (Int) -> Unit = { drawerId ->
+        when (drawerId) {
+            4 -> runCatching { qualityBtnFocus.requestFocus() }
+            1 -> runCatching { sourcesBtnFocus.requestFocus() }
+            2 -> runCatching { audioSubsBtnFocus.requestFocus() }
+            3 -> runCatching { speedBtnFocus.requestFocus() }
+            else -> runCatching { playBtnFocus.requestFocus() }
+        }
+    }
+
+    val closeDrawerAndRestoreFocus: (Int) -> Unit = { prevDrawer ->
+        activeDrawer = 0
+        focusDrawerTrigger(prevDrawer)
+    }
+
+    LaunchedEffect(activeDrawer) {
+        if (activeDrawer != 0 && hudVisible && state.error == null) {
+            withFrameNanos {}
+            runCatching { drawerFirstFocus.requestFocus() }
+        }
+    }
 
     LaunchedEffect(seekFlashNonce) {
         if (seekFlashSeconds != 0) {
@@ -564,7 +661,7 @@ fun TvPlayerContent(
                     KeyEvent.KEYCODE_BACK -> {
                         when {
                             activeDrawer != 0 -> {
-                                activeDrawer = 0
+                                closeDrawerAndRestoreFocus(activeDrawer)
                                 true
                             }
                             hudVisible && state.error == null -> {
@@ -649,7 +746,7 @@ fun TvPlayerContent(
                 style = state.captionStyle,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = if (hudVisible) 110.dp else 0.dp)
+                    .padding(bottom = if (hudVisible) (if (activeDrawer != 0) 210.dp else 130.dp) else 24.dp)
             )
         }
 
@@ -687,6 +784,8 @@ fun TvPlayerContent(
             state.runtime.activeSkip?.let { skip ->
                 Button(
                     onClick = onSkipActive,
+                    colors = tvPrimaryButtonColors(),
+                    border = ButtonDefaults.border(focusedBorder = Border(BorderStroke(2.dp, Color.White))),
                     modifier = Modifier.align(Alignment.BottomEnd).padding(end = metrics.horizontalPadding, bottom = 36.dp)
                 ) {
                     Text(
@@ -694,7 +793,8 @@ fun TvPlayerContent(
                             "intro" -> "Skip Intro"
                             "recap" -> "Skip Recap"
                             else -> "Skip Credits"
-                        }
+                        },
+                        fontWeight = FontWeight.Bold
                     )
                 }
             }
@@ -735,6 +835,211 @@ fun TvPlayerContent(
                 }
 
                 Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+                    // Floating Options Drawer ABOVE progress & transport bar so bottom buttons never jump
+                    if (activeDrawer != 0) {
+                        val drawerTitle = when (activeDrawer) {
+                            4 -> "Video Quality"
+                            1 -> "Playback Sources"
+                            2 -> "Audio & Subtitles"
+                            else -> "Speed & Aspect Ratio"
+                        }
+                        val drawerBackModifier = Modifier.onPreviewKeyEvent { ev ->
+                            if (ev.nativeKeyEvent.action == KeyEvent.ACTION_DOWN &&
+                                ev.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_DPAD_DOWN
+                            ) {
+                                focusDrawerTrigger(activeDrawer)
+                                true
+                            } else false
+                        }
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 14.dp)
+                                .zenflixGlass(
+                                    shape = RoundedCornerShape(16.dp),
+                                    alpha = 0.88f,
+                                    borderAlphaTop = 0.26f,
+                                    borderAlphaBottom = 0.08f
+                                )
+                                .padding(vertical = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 18.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = drawerTitle,
+                                    color = Color.White,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                OutlinedButton(
+                                    onClick = { closeDrawerAndRestoreFocus(activeDrawer) },
+                                    colors = tvGlassButtonColors(),
+                                    border = tvGlassButtonBorder(),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                ) {
+                                    Text("Close", fontSize = 12.sp)
+                                }
+                            }
+
+                            CompositionLocalProvider(LocalBringIntoViewSpec provides TvViewportBringIntoViewSpec) {
+                                when (activeDrawer) {
+                                    4 -> {
+                                        LazyRow(
+                                            modifier = Modifier.focusGroup().then(drawerBackModifier),
+                                            contentPadding = PaddingValues(horizontal = 18.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            item {
+                                                TvGlassChip(
+                                                    label = if (state.runtime.videoHeight > 0) "Auto (${state.runtime.videoHeight}p)" else "Auto",
+                                                    selected = state.runtime.isAutoQuality,
+                                                    onClick = { onSelectQuality(null); closeDrawerAndRestoreFocus(4) },
+                                                    modifier = Modifier.focusRequester(drawerFirstFocus)
+                                                )
+                                            }
+                                            items(state.runtime.videoQualities) { q ->
+                                                TvGlassChip(
+                                                    label = q.label,
+                                                    selected = !state.runtime.isAutoQuality && q.isSelected,
+                                                    onClick = { onSelectQuality(q); closeDrawerAndRestoreFocus(4) }
+                                                )
+                                            }
+                                            items(
+                                                state.sources.filter { it.kind == SourceKind.NATIVE_HLS && it.id != activeSource?.id },
+                                                key = { it.id }
+                                            ) { src ->
+                                                TvGlassChip(
+                                                    label = src.label,
+                                                    selected = false,
+                                                    onClick = { onSelectSource(src); closeDrawerAndRestoreFocus(4) }
+                                                )
+                                            }
+                                        }
+                                    }
+                                    1 -> {
+                                        LazyRow(
+                                            modifier = Modifier.focusGroup().then(drawerBackModifier),
+                                            contentPadding = PaddingValues(horizontal = 18.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            items(state.sources.indices.toList(), key = { state.sources[it].id }) { idx ->
+                                                val src = state.sources[idx]
+                                                TvGlassChip(
+                                                    label = src.label,
+                                                    selected = src.id == activeSource?.id,
+                                                    onClick = { onSelectSource(src); closeDrawerAndRestoreFocus(1) },
+                                                    modifier = if (idx == 0) Modifier.focusRequester(drawerFirstFocus) else Modifier
+                                                )
+                                            }
+                                        }
+                                    }
+                                    2 -> {
+                                        val hasAudio = state.runtime.audioTracks.isNotEmpty()
+                                        if (hasAudio) {
+                                            Text(
+                                                "Audio",
+                                                color = ZenflixColors.OnSurfaceMuted,
+                                                fontSize = 12.sp,
+                                                modifier = Modifier.padding(horizontal = 18.dp)
+                                            )
+                                            LazyRow(
+                                                modifier = Modifier.focusGroup(),
+                                                contentPadding = PaddingValues(horizontal = 18.dp),
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                items(state.runtime.audioTracks.indices.toList()) { idx ->
+                                                    val a = state.runtime.audioTracks[idx]
+                                                    TvGlassChip(
+                                                        label = "Audio: ${a.label}",
+                                                        selected = a.isSelected,
+                                                        onClick = { onSelectAudio(a) },
+                                                        modifier = if (idx == 0) Modifier.focusRequester(drawerFirstFocus) else Modifier
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        Text(
+                                            "Subtitles",
+                                            color = ZenflixColors.OnSurfaceMuted,
+                                            fontSize = 12.sp,
+                                            modifier = Modifier.padding(horizontal = 18.dp)
+                                        )
+                                        LazyRow(
+                                            modifier = Modifier.focusGroup().then(drawerBackModifier),
+                                            contentPadding = PaddingValues(horizontal = 18.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            item {
+                                                TvGlassChip(
+                                                    label = "Subs: Off",
+                                                    selected = state.selectedPrimarySub == null,
+                                                    onClick = { onSelectSubtitle(null) },
+                                                    modifier = if (!hasAudio) Modifier.focusRequester(drawerFirstFocus) else Modifier
+                                                )
+                                            }
+                                            items(state.subtitles.take(20)) { sub ->
+                                                TvGlassChip(
+                                                    label = "${sub.label}${if (sub.sdh) " (SDH)" else ""}",
+                                                    selected = state.selectedPrimarySub?.src == sub.src,
+                                                    onClick = { onSelectSubtitle(sub) }
+                                                )
+                                            }
+                                        }
+                                    }
+                                    3 -> {
+                                        Text(
+                                            "Playback Speed",
+                                            color = ZenflixColors.OnSurfaceMuted,
+                                            fontSize = 12.sp,
+                                            modifier = Modifier.padding(horizontal = 18.dp)
+                                        )
+                                        LazyRow(
+                                            modifier = Modifier.focusGroup(),
+                                            contentPadding = PaddingValues(horizontal = 18.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            val speeds = listOf(0.5f, 1.0f, 1.25f, 1.5f, 2.0f)
+                                            items(speeds.indices.toList()) { idx ->
+                                                val spd = speeds[idx]
+                                                TvGlassChip(
+                                                    label = "${spd}x",
+                                                    selected = state.runtime.playbackSpeed == spd,
+                                                    onClick = { onSelectSpeed(spd) },
+                                                    modifier = if (idx == 0) Modifier.focusRequester(drawerFirstFocus) else Modifier
+                                                )
+                                            }
+                                        }
+                                        Text(
+                                            "Aspect Ratio",
+                                            color = ZenflixColors.OnSurfaceMuted,
+                                            fontSize = 12.sp,
+                                            modifier = Modifier.padding(horizontal = 18.dp)
+                                        )
+                                        LazyRow(
+                                            modifier = Modifier.focusGroup().then(drawerBackModifier),
+                                            contentPadding = PaddingValues(horizontal = 18.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            items(AspectMode.entries) { mode ->
+                                                TvGlassChip(
+                                                    label = mode.label,
+                                                    selected = state.runtime.aspectMode == mode,
+                                                    onClick = { onSelectAspect(mode) }
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     val dur = state.runtime.durationMs.coerceAtLeast(1L)
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
@@ -748,8 +1053,12 @@ fun TvPlayerContent(
                             fontWeight = FontWeight.Medium
                         )
                         state.runtime.activeSkip?.let { skip ->
-                            Button(onClick = onSkipActive) {
-                                Text(if (skip.kind == "intro") "Skip Intro" else "Skip Credits")
+                            Button(
+                                onClick = onSkipActive,
+                                colors = tvPrimaryButtonColors(),
+                                border = ButtonDefaults.border(focusedBorder = Border(BorderStroke(2.dp, Color.White)))
+                            ) {
+                                Text(if (skip.kind == "intro") "Skip Intro" else "Skip Credits", fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -762,12 +1071,16 @@ fun TvPlayerContent(
                             progress = { (state.runtime.bufferedMs.toFloat() / dur).coerceIn(0f, 1f) },
                             color = Color.White.copy(alpha = 0.30f),
                             trackColor = Color.White.copy(alpha = 0.14f),
+                            gapSize = 0.dp,
+                            drawStopIndicator = {},
                             modifier = Modifier.fillMaxWidth().height(6.dp)
                         )
                         LinearProgressIndicator(
                             progress = { (state.runtime.positionMs.toFloat() / dur).coerceIn(0f, 1f) },
                             color = ZenflixColors.Primary,
                             trackColor = Color.Transparent,
+                            gapSize = 0.dp,
+                            drawStopIndicator = {},
                             modifier = Modifier.fillMaxWidth().height(6.dp)
                         )
                     }
@@ -778,161 +1091,127 @@ fun TvPlayerContent(
                         state.runtime.videoHeight > 0 -> "Auto (${state.runtime.videoHeight}p)"
                         else -> "Quality"
                     }
+                    val btnPad = PaddingValues(
+                        horizontal = if (metrics.isCompact) 10.dp else 11.dp,
+                        vertical = 8.dp
+                    )
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .focusGroup()
                             .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(if (metrics.isCompact) 6.dp else 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Button(
                             onClick = onTogglePlayPause,
-                            colors = ButtonDefaults.colors(
-                                containerColor = ZenflixColors.Primary,
-                                contentColor = Color.White,
-                                focusedContainerColor = Color.White,
-                                focusedContentColor = Color.Black
-                            ),
+                            colors = tvPrimaryButtonColors(),
+                            border = ButtonDefaults.border(focusedBorder = Border(BorderStroke(2.dp, Color.White))),
+                            contentPadding = btnPad,
                             modifier = Modifier.focusRequester(playBtnFocus)
                         ) {
                             Icon(
                                 if (state.runtime.isPlaying) ZenflixIcons.Pause else ZenflixIcons.Play,
-                                contentDescription = "Play/Pause"
+                                contentDescription = "Play/Pause",
+                                modifier = Modifier.size(18.dp)
                             )
                         }
-                        OutlinedButton(onClick = { activeDrawer = if (activeDrawer == 4) 0 else 4 }) { Text(qualityBtnLabel) }
-                        OutlinedButton(onClick = { activeDrawer = if (activeDrawer == 1) 0 else 1 }) { Text("Sources") }
-                        OutlinedButton(onClick = { activeDrawer = if (activeDrawer == 2) 0 else 2 }) { Text("Audio & Subs") }
-                        OutlinedButton(onClick = { activeDrawer = if (activeDrawer == 3) 0 else 3 }) { Text("${state.runtime.playbackSpeed}x") }
+                        OutlinedButton(
+                            onClick = {
+                                onSeekBy(-10_000L)
+                                seekFlashSeconds = if (seekFlashSeconds < 0) seekFlashSeconds - 10 else -10
+                                seekFlashNonce++
+                            },
+                            colors = tvGlassButtonColors(),
+                            border = tvGlassButtonBorder(),
+                            contentPadding = btnPad
+                        ) {
+                            Icon(ZenflixIcons.Rewind, contentDescription = "Rewind 10s", modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("-10s", fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                onSeekBy(10_000L)
+                                seekFlashSeconds = if (seekFlashSeconds > 0) seekFlashSeconds + 10 else 10
+                                seekFlashNonce++
+                            },
+                            colors = tvGlassButtonColors(),
+                            border = tvGlassButtonBorder(),
+                            contentPadding = btnPad
+                        ) {
+                            Icon(ZenflixIcons.FastForward, contentDescription = "Forward 10s", modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("+10s", fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                        }
+                        OutlinedButton(
+                            onClick = { activeDrawer = if (activeDrawer == 4) 0 else 4 },
+                            colors = tvGlassButtonColors(activeDrawer == 4),
+                            border = tvGlassButtonBorder(activeDrawer == 4),
+                            contentPadding = btnPad,
+                            modifier = Modifier.focusRequester(qualityBtnFocus)
+                        ) {
+                            Icon(ZenflixIcons.HighDefinition, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text(qualityBtnLabel, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                        }
+                        OutlinedButton(
+                            onClick = { activeDrawer = if (activeDrawer == 1) 0 else 1 },
+                            colors = tvGlassButtonColors(activeDrawer == 1),
+                            border = tvGlassButtonBorder(activeDrawer == 1),
+                            contentPadding = btnPad,
+                            modifier = Modifier.focusRequester(sourcesBtnFocus)
+                        ) {
+                            Icon(ZenflixIcons.Server, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text("Sources", fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                        }
+                        OutlinedButton(
+                            onClick = { activeDrawer = if (activeDrawer == 2) 0 else 2 },
+                            colors = tvGlassButtonColors(activeDrawer == 2),
+                            border = tvGlassButtonBorder(activeDrawer == 2),
+                            contentPadding = btnPad,
+                            modifier = Modifier.focusRequester(audioSubsBtnFocus)
+                        ) {
+                            Icon(ZenflixIcons.Subtitles, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text("Audio & Subs", fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                        }
+                        OutlinedButton(
+                            onClick = { activeDrawer = if (activeDrawer == 3) 0 else 3 },
+                            colors = tvGlassButtonColors(activeDrawer == 3),
+                            border = tvGlassButtonBorder(activeDrawer == 3),
+                            contentPadding = btnPad,
+                            modifier = Modifier.focusRequester(speedBtnFocus)
+                        ) {
+                            Icon(ZenflixIcons.Tune, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text("${state.runtime.playbackSpeed}x", fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                        }
                         if (state.nextEpisode != null) {
-                            Button(onClick = onNextEpisode) { Text("Next Ep") }
-                        }
-                        OutlinedButton(onClick = onBack) { Text("Exit") }
-                    }
-
-                    // Inline D-pad Options Drawer
-                    when (activeDrawer) {
-                        4 -> {
-                            Spacer(Modifier.height(10.dp))
-                            LazyRow(
-                                modifier = Modifier
-                                    .focusGroup()
-                                    .zenflixGlass(shape = RoundedCornerShape(12.dp), alpha = 0.82f)
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            Button(
+                                onClick = onNextEpisode,
+                                colors = tvPrimaryButtonColors(containerColor = ZenflixColors.SurfaceElevated),
+                                border = ButtonDefaults.border(
+                                    border = Border(BorderStroke(1.dp, Color.White.copy(alpha = 0.28f))),
+                                    focusedBorder = Border(BorderStroke(2.dp, Color.White))
+                                ),
+                                contentPadding = btnPad
                             ) {
-                                item {
-                                    TvGlassChip(
-                                        label = if (state.runtime.videoHeight > 0) "Auto (${state.runtime.videoHeight}p)" else "Auto",
-                                        selected = state.runtime.isAutoQuality,
-                                        onClick = { onSelectQuality(null); activeDrawer = 0 }
-                                    )
-                                }
-                                items(state.runtime.videoQualities) { q ->
-                                    TvGlassChip(
-                                        label = q.label,
-                                        selected = !state.runtime.isAutoQuality && q.isSelected,
-                                        onClick = { onSelectQuality(q); activeDrawer = 0 }
-                                    )
-                                }
-                                items(
-                                    state.sources.filter { it.kind == SourceKind.NATIVE_HLS && it.id != activeSource?.id },
-                                    key = { it.id }
-                                ) { src ->
-                                    TvGlassChip(
-                                        label = src.label,
-                                        selected = false,
-                                        onClick = { onSelectSource(src); activeDrawer = 0 }
-                                    )
-                                }
+                                Icon(ZenflixIcons.SkipNext, contentDescription = null, modifier = Modifier.size(15.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Next Ep", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                             }
                         }
-                        1 -> {
-                            Spacer(Modifier.height(10.dp))
-                            LazyRow(
-                                modifier = Modifier
-                                    .focusGroup()
-                                    .zenflixGlass(shape = RoundedCornerShape(12.dp), alpha = 0.82f)
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                items(state.sources, key = { it.id }) { src ->
-                                    TvGlassChip(
-                                        label = src.label,
-                                        selected = src.id == activeSource?.id,
-                                        onClick = { onSelectSource(src); activeDrawer = 0 }
-                                    )
-                                }
-                            }
-                        }
-                        2 -> {
-                            Spacer(Modifier.height(10.dp))
-                            Column(
-                                modifier = Modifier
-                                    .zenflixGlass(shape = RoundedCornerShape(12.dp), alpha = 0.82f)
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                if (state.runtime.audioTracks.isNotEmpty()) {
-                                    LazyRow(
-                                        modifier = Modifier.focusGroup(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        items(state.runtime.audioTracks) { a ->
-                                            TvGlassChip(
-                                                label = "Audio: ${a.label}",
-                                                selected = a.isSelected,
-                                                onClick = { onSelectAudio(a) }
-                                            )
-                                        }
-                                    }
-                                }
-                                LazyRow(
-                                    modifier = Modifier.focusGroup(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    item {
-                                        TvGlassChip(
-                                            label = "Subs: Off",
-                                            selected = state.selectedPrimarySub == null,
-                                            onClick = { onSelectSubtitle(null) }
-                                        )
-                                    }
-                                    items(state.subtitles.take(20)) { sub ->
-                                        TvGlassChip(
-                                            label = "${sub.label}${if (sub.sdh) " (SDH)" else ""}",
-                                            selected = state.selectedPrimarySub?.src == sub.src,
-                                            onClick = { onSelectSubtitle(sub) }
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                        3 -> {
-                            Spacer(Modifier.height(10.dp))
-                            LazyRow(
-                                modifier = Modifier
-                                    .focusGroup()
-                                    .zenflixGlass(shape = RoundedCornerShape(12.dp), alpha = 0.82f)
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                items(listOf(0.5f, 1.0f, 1.25f, 1.5f, 2.0f)) { spd ->
-                                    TvGlassChip(
-                                        label = "${spd}x",
-                                        selected = state.runtime.playbackSpeed == spd,
-                                        onClick = { onSelectSpeed(spd) }
-                                    )
-                                }
-                                items(AspectMode.entries) { mode ->
-                                    TvGlassChip(
-                                        label = mode.label,
-                                        selected = state.runtime.aspectMode == mode,
-                                        onClick = { onSelectAspect(mode) }
-                                    )
-                                }
-                            }
+                        OutlinedButton(
+                            onClick = onBack,
+                            colors = tvGlassButtonColors(),
+                            border = tvGlassButtonBorder(),
+                            contentPadding = btnPad
+                        ) {
+                            Icon(ZenflixIcons.ArrowBack, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Exit", fontSize = 12.sp, fontWeight = FontWeight.Medium)
                         }
                     }
                 }
@@ -954,15 +1233,28 @@ fun TvPlayerContent(
                     modifier = Modifier.focusGroup(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Button(onClick = onRetryLoad, modifier = Modifier.focusRequester(errorRetryFocus)) {
-                        Text("Retry")
+                    Button(
+                        onClick = onRetryLoad,
+                        colors = tvPrimaryButtonColors(),
+                        border = ButtonDefaults.border(focusedBorder = Border(BorderStroke(2.dp, Color.White))),
+                        modifier = Modifier.focusRequester(errorRetryFocus)
+                    ) {
+                        Text("Retry", fontWeight = FontWeight.Bold)
                     }
                     if (state.sources.isNotEmpty()) {
-                        OutlinedButton(onClick = { hudVisible = true; activeDrawer = 1 }) {
+                        OutlinedButton(
+                            onClick = { hudVisible = true; activeDrawer = 1 },
+                            colors = tvGlassButtonColors(),
+                            border = tvGlassButtonBorder()
+                        ) {
                             Text("Switch Source")
                         }
                     }
-                    OutlinedButton(onClick = onBack) {
+                    OutlinedButton(
+                        onClick = onBack,
+                        colors = tvGlassButtonColors(),
+                        border = tvGlassButtonBorder()
+                    ) {
                         Text("Exit")
                     }
                 }
