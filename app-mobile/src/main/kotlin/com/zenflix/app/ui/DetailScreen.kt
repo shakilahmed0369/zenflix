@@ -27,7 +27,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -36,7 +35,6 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
-import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -67,7 +65,9 @@ import com.zenflix.core.model.SeasonItem
 import com.zenflix.core.network.ImageUrlResolver
 import com.zenflix.core.ui.components.BadgePill
 import com.zenflix.core.ui.components.PosterCard
+import com.zenflix.core.ui.components.ZenflixFilterPill
 import com.zenflix.core.ui.components.formatDurationMinutes
+import com.zenflix.core.ui.components.zenflixGlass
 import com.zenflix.core.ui.icons.ZenflixIcons
 import com.zenflix.core.ui.theme.LocalLiteMode
 import com.zenflix.core.ui.theme.ZenflixColors
@@ -159,7 +159,12 @@ fun MobileDetailScreen(
                         modifier = Modifier
                             .align(Alignment.TopStart)
                             .padding(12.dp)
-                            .background(Color.Black.copy(alpha = 0.5f), CircleShape)
+                            .zenflixGlass(
+                                shape = CircleShape,
+                                alpha = 0.62f,
+                                borderAlphaTop = 0.26f,
+                                baseColor = Color(0xFF0A0F1A)
+                            )
                     ) {
                         Icon(ZenflixIcons.ArrowBack, contentDescription = "Back", tint = Color.White)
                     }
@@ -240,7 +245,11 @@ fun MobileDetailScreen(
 
                             IconButton(
                                 onClick = { showLibrarySheet = true },
-                                modifier = Modifier.background(ZenflixColors.SurfaceElevated, CircleShape)
+                                modifier = Modifier.zenflixGlass(
+                                    shape = CircleShape,
+                                    alpha = 0.80f,
+                                    baseColor = ZenflixColors.SurfaceElevated
+                                )
                             ) {
                                 Icon(
                                     imageVector = if (state.libraryEntry != null) ZenflixIcons.Check else ZenflixIcons.BookmarkAdd,
@@ -251,7 +260,11 @@ fun MobileDetailScreen(
 
                             IconButton(
                                 onClick = vm::toggleLike,
-                                modifier = Modifier.background(ZenflixColors.SurfaceElevated, CircleShape)
+                                modifier = Modifier.zenflixGlass(
+                                    shape = CircleShape,
+                                    alpha = 0.80f,
+                                    baseColor = ZenflixColors.SurfaceElevated
+                                )
                             ) {
                                 val liked = state.ratingReview?.liked == true
                                 Icon(
@@ -266,7 +279,11 @@ fun MobileDetailScreen(
                                     vm.loadDirectFiles()
                                     showFilesSheet = true
                                 },
-                                modifier = Modifier.background(ZenflixColors.SurfaceElevated, CircleShape)
+                                modifier = Modifier.zenflixGlass(
+                                    shape = CircleShape,
+                                    alpha = 0.80f,
+                                    baseColor = ZenflixColors.SurfaceElevated
+                                )
                             ) {
                                 Icon(ZenflixIcons.Download, contentDescription = "Downloads & Multi-Audio Files", tint = Color.White)
                             }
@@ -309,10 +326,10 @@ fun MobileDetailScreen(
                     }
 
                     if (bundle.tags.isNotEmpty()) {
-                        Spacer(Modifier.height(8.dp))
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Spacer(Modifier.height(10.dp))
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(bundle.tags.take(10)) { tag ->
-                                SuggestionChip(onClick = {}, label = { Text(tag, fontSize = 11.sp) })
+                                ZenflixFilterPill(label = tag, selected = false, onClick = {})
                             }
                         }
                     }
@@ -350,14 +367,15 @@ fun MobileDetailScreen(
 
                         // Season Selector
                         LazyRow(
-                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            contentPadding = PaddingValues(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 8.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             items(data.seasons) { s ->
-                                FilterChip(
+                                ZenflixFilterPill(
+                                    label = "Season ${s.number}",
                                     selected = s.number == currentSeason.number,
                                     onClick = { vm.selectSeason(s.number) },
-                                    label = { Text("Season ${s.number}") }
+                                    selectedTint = accent
                                 )
                             }
                         }
@@ -367,16 +385,16 @@ fun MobileDetailScreen(
                         if (currentSeason.eps.size > chunkSize) {
                             val pageCount = (currentSeason.eps.size + chunkSize - 1) / chunkSize
                             LazyRow(
-                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 8.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 items(pageCount) { idx ->
                                     val from = idx * chunkSize + 1
                                     val to = minOf((idx + 1) * chunkSize, currentSeason.eps.size)
-                                    FilterChip(
+                                    ZenflixFilterPill(
+                                        label = "$from–$to",
                                         selected = episodeRangeIdx == idx,
-                                        onClick = { episodeRangeIdx = idx },
-                                        label = { Text("$from–$to") }
+                                        onClick = { episodeRangeIdx = idx }
                                     )
                                 }
                             }
@@ -652,8 +670,13 @@ private fun EpisodeRowCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 5.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(ZenflixColors.Surface)
+            .zenflixGlass(
+                shape = RoundedCornerShape(12.dp),
+                alpha = 0.85f,
+                borderAlphaTop = 0.14f,
+                borderAlphaBottom = 0.04f,
+                borderWidthDp = 0.75f
+            )
             .clickable(onClick = onPlay)
             .padding(10.dp),
         verticalAlignment = Alignment.CenterVertically

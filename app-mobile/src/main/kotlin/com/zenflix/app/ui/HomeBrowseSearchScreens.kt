@@ -29,23 +29,21 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -59,10 +57,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -78,7 +81,9 @@ import com.zenflix.core.ui.components.HomeSkeleton
 import com.zenflix.core.ui.components.ListRowsSkeleton
 import com.zenflix.core.ui.components.PosterCard
 import com.zenflix.core.ui.components.PosterGridSkeleton
+import com.zenflix.core.ui.components.ZenflixFilterPill
 import com.zenflix.core.ui.components.formatDurationMinutes
+import com.zenflix.core.ui.components.zenflixGlass
 import com.zenflix.core.ui.icons.ZenflixIcons
 import com.zenflix.core.ui.theme.LocalBottomOverlayPadding
 import com.zenflix.core.ui.theme.LocalLiteMode
@@ -196,7 +201,7 @@ fun MobileHomeScreen(
         // Quick Category Pills (Netflix + Flicx style)
         item(key = "quick_cats") {
             LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 14.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 val quickTabs = listOf(
@@ -208,9 +213,10 @@ fun MobileHomeScreen(
                     Triple("Asian Drama", "", "asian")
                 )
                 items(quickTabs, key = { it.first }) { (label, t, c) ->
-                    SuggestionChip(
-                        onClick = { onOpenBrowseCategory(t, c, "") },
-                        label = { Text(label, color = ZenflixColors.OnSurface, fontSize = 12.sp) }
+                    ZenflixFilterPill(
+                        label = label,
+                        selected = false,
+                        onClick = { onOpenBrowseCategory(t, c, "") }
                     )
                 }
             }
@@ -236,9 +242,14 @@ fun MobileHomeScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(horizontal = 12.dp)
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(ZenflixColors.SurfaceCard)
+                                .padding(horizontal = 16.dp)
+                                .zenflixGlass(
+                                    shape = RoundedCornerShape(18.dp),
+                                    alpha = 0.90f,
+                                    borderAlphaTop = 0.20f,
+                                    borderAlphaBottom = 0.05f,
+                                    baseColor = ZenflixColors.SurfaceCard
+                                )
                                 .clickable { onOpenTitle(item.id) }
                         ) {
                             AsyncImage(
@@ -307,8 +318,20 @@ fun MobileHomeScreen(
                                         Spacer(Modifier.width(4.dp))
                                         Text("Play", fontWeight = FontWeight.Bold)
                                     }
-                                    OutlinedButton(onClick = { onOpenTitle(item.id) }) {
-                                        Text("Details", color = Color.White)
+                                    Box(
+                                        modifier = Modifier
+                                            .zenflixGlass(
+                                                shape = CircleShape,
+                                                alpha = 0.60f,
+                                                borderAlphaTop = 0.28f,
+                                                borderAlphaBottom = 0.08f,
+                                                baseColor = Color(0xFF0A0F1A)
+                                            )
+                                            .clickable { onOpenTitle(item.id) }
+                                            .padding(horizontal = 18.dp, vertical = 10.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text("Details", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                                     }
                                 }
                             }
@@ -366,9 +389,10 @@ fun MobileHomeScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         items(state.genres, key = { it }) { genre ->
-                            SuggestionChip(
-                                onClick = { onOpenBrowseCategory("", "", genre.lowercase()) },
-                                label = { Text(genre, color = ZenflixColors.OnSurface) }
+                            ZenflixFilterPill(
+                                label = genre,
+                                selected = false,
+                                onClick = { onOpenBrowseCategory("", "", genre.lowercase()) }
                             )
                         }
                     }
@@ -450,11 +474,17 @@ fun MobileBrowseScreen(
                     Text("${state.total} titles", color = ZenflixColors.OnSurfaceMuted, fontSize = 12.sp)
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                IconButton(onClick = vm::pickSurprise) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                IconButton(
+                    onClick = vm::pickSurprise,
+                    modifier = Modifier.zenflixGlass(shape = CircleShape, alpha = 0.72f)
+                ) {
                     Icon(ZenflixIcons.Dice, contentDescription = "Surprise Me", tint = ZenflixColors.Secondary)
                 }
-                IconButton(onClick = { showFilterSheet = true }) {
+                IconButton(
+                    onClick = { showFilterSheet = true },
+                    modifier = Modifier.zenflixGlass(shape = CircleShape, alpha = 0.72f)
+                ) {
                     Icon(ZenflixIcons.Filter, contentDescription = "Filters", tint = Color.White)
                 }
             }
@@ -462,7 +492,7 @@ fun MobileBrowseScreen(
 
         // Quick Type Chips
         LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             val chips = listOf(
@@ -475,15 +505,13 @@ fun MobileBrowseScreen(
             )
             items(chips) { (label, t, c) ->
                 val selected = state.filter.type == t && state.filter.cat == c
-                FilterChip(
+                ZenflixFilterPill(
+                    label = label,
                     selected = selected,
-                    onClick = { vm.applyFilter { it.copy(type = t, cat = c) } },
-                    label = { Text(label) }
+                    onClick = { vm.applyFilter { it.copy(type = t, cat = c) } }
                 )
             }
         }
-
-        Spacer(Modifier.height(8.dp))
 
         val bottomClearance = LocalBottomOverlayPadding.current
         if (state.isLoading && state.items.isEmpty()) {
@@ -492,7 +520,7 @@ fun MobileBrowseScreen(
             LazyVerticalGrid(
                 state = gridState,
                 columns = GridCells.Adaptive(minSize = 112.dp),
-                contentPadding = PaddingValues(start = 12.dp, top = 12.dp, end = 12.dp, bottom = bottomClearance + 16.dp),
+                contentPadding = PaddingValues(start = 16.dp, top = 4.dp, end = 16.dp, bottom = bottomClearance + 20.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
                 modifier = Modifier.fillMaxSize()
@@ -534,20 +562,20 @@ fun MobileBrowseScreen(
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     val sorts = listOf("popular" to "Popular", "rating" to "Top Rated", "votes" to "Most Voted", "new" to "Newest", "box" to "Box Office", "az" to "A–Z")
                     items(sorts) { (key, label) ->
-                        FilterChip(
+                        ZenflixFilterPill(
+                            label = label,
                             selected = state.filter.sort == key,
-                            onClick = { vm.applyFilter { it.copy(sort = key) } },
-                            label = { Text(label) }
+                            onClick = { vm.applyFilter { it.copy(sort = key) } }
                         )
                     }
                 }
                 Text("Minimum Rating", color = ZenflixColors.OnSurfaceMuted, fontSize = 12.sp)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(listOf("" to "Any", "6" to "6+", "7" to "7+", "8" to "8+")) { (valStr, label) ->
-                        FilterChip(
+                        ZenflixFilterPill(
+                            label = label,
                             selected = state.filter.minRating == valStr,
-                            onClick = { vm.applyFilter { it.copy(minRating = valStr) } },
-                            label = { Text(label) }
+                            onClick = { vm.applyFilter { it.copy(minRating = valStr) } }
                         )
                     }
                 }
@@ -555,20 +583,20 @@ fun MobileBrowseScreen(
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     val genres = listOf("", "action", "adventure", "animation", "comedy", "crime", "drama", "fantasy", "horror", "mystery", "romance", "sci-fi", "thriller")
                     items(genres) { g ->
-                        FilterChip(
+                        ZenflixFilterPill(
+                            label = if (g.isEmpty()) "All" else g.replaceFirstChar { it.uppercase() },
                             selected = state.filter.genre == g,
-                            onClick = { vm.applyFilter { it.copy(genre = g) } },
-                            label = { Text(if (g.isEmpty()) "All" else g.replaceFirstChar { it.uppercase() }) }
+                            onClick = { vm.applyFilter { it.copy(genre = g) } }
                         )
                     }
                 }
                 Text("Awards", color = ZenflixColors.OnSurfaceMuted, fontSize = 12.sp)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(listOf("" to "Any", "oscar" to "Oscar", "emmy" to "Emmy", "bafta" to "BAFTA")) { (k, label) ->
-                        FilterChip(
+                        ZenflixFilterPill(
+                            label = label,
                             selected = state.filter.award == k,
-                            onClick = { vm.applyFilter { it.copy(award = k) } },
-                            label = { Text(label) }
+                            onClick = { vm.applyFilter { it.copy(award = k) } }
                         )
                     }
                 }
@@ -591,42 +619,97 @@ fun MobileSearchScreen(
     val recents by vm.recentSearches.collectAsStateWithLifecycle()
     val displayed = state.displayedResults
     var showFilterSheet by remember { mutableStateOf(false) }
+    var searchFocused by remember { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(ZenflixColors.Background)
-            .padding(16.dp)
+            .padding(start = 16.dp, top = 12.dp, end = 16.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            OutlinedTextField(
-                value = state.query,
-                onValueChange = vm::onQueryChange,
-                placeholder = { Text("Search titles, actors, anime...", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                leadingIcon = { Icon(ZenflixIcons.Search, contentDescription = null) },
-                trailingIcon = {
-                    if (state.query.isNotEmpty()) {
-                        IconButton(onClick = { vm.onQueryChange("") }) {
-                            Icon(ZenflixIcons.Close, contentDescription = "Clear")
-                        }
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(50.dp)
+                    .zenflixGlass(
+                        shape = RoundedCornerShape(14.dp),
+                        alpha = 0.78f,
+                        borderAlphaTop = if (searchFocused) 0.36f else 0.22f,
+                        borderAlphaBottom = if (searchFocused) 0.12f else 0.06f,
+                        borderWidthDp = if (searchFocused) 1.0f else 0.85f
+                    )
+                    .padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = ZenflixIcons.Search,
+                    contentDescription = null,
+                    tint = if (searchFocused) Color.White else ZenflixColors.OnSurfaceMuted,
+                    modifier = Modifier.size(19.dp)
+                )
+                Spacer(Modifier.width(10.dp))
+                Box(
+                    modifier = Modifier.weight(1f),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    if (state.query.isEmpty()) {
+                        Text(
+                            text = "Search titles, actors, anime...",
+                            color = ZenflixColors.OnSurfaceMuted,
+                            fontSize = 14.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.weight(1f)
-            )
+                    BasicTextField(
+                        value = state.query,
+                        onValueChange = vm::onQueryChange,
+                        singleLine = true,
+                        textStyle = TextStyle(color = Color.White, fontSize = 14.sp),
+                        cursorBrush = SolidColor(ZenflixColors.Secondary),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(
+                            onSearch = {
+                                if (state.query.trim().length >= 2) {
+                                    vm.commitSearch(state.query)
+                                }
+                                focusManager.clearFocus()
+                            }
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onFocusChanged { searchFocused = it.isFocused }
+                    )
+                }
+                if (state.query.isNotEmpty()) {
+                    IconButton(
+                        onClick = { vm.onQueryChange("") },
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            imageVector = ZenflixIcons.Close,
+                            contentDescription = "Clear",
+                            tint = ZenflixColors.OnSurfaceMuted,
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
+                }
+            }
             IconButton(
                 onClick = { showFilterSheet = true },
                 modifier = Modifier
-                    .size(48.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(
-                        if (state.filter.isDefault) ZenflixColors.Surface
-                        else ZenflixColors.Primary.copy(alpha = 0.22f)
+                    .size(50.dp)
+                    .zenflixGlass(
+                        shape = RoundedCornerShape(14.dp),
+                        alpha = 0.78f,
+                        borderAlphaTop = if (state.filter.isDefault) 0.22f else 0.34f,
+                        baseColor = if (state.filter.isDefault) ZenflixColors.Surface else ZenflixColors.Primary
                     )
             ) {
                 BadgedBox(
@@ -641,82 +724,85 @@ fun MobileSearchScreen(
                     Icon(
                         ZenflixIcons.Filter,
                         contentDescription = "Search Filters",
-                        tint = if (state.filter.isDefault) Color.White else ZenflixColors.Primary
+                        tint = if (state.filter.isDefault) Color.White else ZenflixColors.Secondary,
+                        modifier = Modifier.size(20.dp)
                     )
                 }
             }
         }
 
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(12.dp))
 
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
             items(SearchMediaType.entries) { mediaType ->
-                FilterChip(
+                ZenflixFilterPill(
+                    label = mediaType.label,
                     selected = state.filter.type == mediaType,
-                    onClick = { vm.updateFilter { it.copy(type = mediaType) } },
-                    label = { Text(mediaType.label) }
+                    onClick = { vm.updateFilter { it.copy(type = mediaType) } }
                 )
             }
             item {
-                FilterChip(
+                ZenflixFilterPill(
+                    label = "4K UHD",
                     selected = state.filter.uhdOnly,
-                    onClick = { vm.updateFilter { it.copy(uhdOnly = !it.uhdOnly) } },
-                    label = { Text("4K UHD") }
+                    onClick = { vm.updateFilter { it.copy(uhdOnly = !it.uhdOnly) } }
                 )
             }
             item {
-                FilterChip(
+                ZenflixFilterPill(
+                    label = "7+ ★",
                     selected = state.filter.minRating == 7.0,
                     onClick = {
                         vm.updateFilter {
                             it.copy(minRating = if (it.minRating == 7.0) null else 7.0)
                         }
-                    },
-                    label = { Text("7+ ★") }
+                    }
                 )
             }
             if (state.filter.genre.isNotBlank()) {
                 item {
-                    FilterChip(
+                    ZenflixFilterPill(
+                        label = "${state.filter.genre} ×",
                         selected = true,
-                        onClick = { vm.updateFilter { it.copy(genre = "") } },
-                        label = { Text("${state.filter.genre} ×") }
+                        onClick = { vm.updateFilter { it.copy(genre = "") } }
                     )
                 }
             }
             if (state.filter.yearRange != SearchYearRange.ANY) {
                 item {
-                    FilterChip(
+                    ZenflixFilterPill(
+                        label = "${state.filter.yearRange.label} ×",
                         selected = true,
-                        onClick = { vm.updateFilter { it.copy(yearRange = SearchYearRange.ANY) } },
-                        label = { Text("${state.filter.yearRange.label} ×") }
+                        onClick = { vm.updateFilter { it.copy(yearRange = SearchYearRange.ANY) } }
                     )
                 }
             }
             if (!state.filter.isDefault) {
                 item {
-                    SuggestionChip(
-                        onClick = vm::resetFilters,
-                        label = { Text("Reset") }
+                    ZenflixFilterPill(
+                        label = "Reset",
+                        selected = false,
+                        onClick = vm::resetFilters
                     )
                 }
             }
         }
 
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(12.dp))
 
         if (state.query.trim().length < 2) {
             if (recents.isNotEmpty()) {
                 Text("Recent Searches", color = ZenflixColors.OnSurfaceMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(10.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(recents) { q ->
-                        SuggestionChip(
-                            onClick = { vm.onQueryChange(q) },
-                            label = { Text(q) }
+                        ZenflixFilterPill(
+                            label = q,
+                            selected = false,
+                            onClick = { vm.onQueryChange(q) }
                         )
                     }
                 }
@@ -818,10 +904,10 @@ fun MobileSearchScreen(
                 Text("Type", color = ZenflixColors.OnSurfaceMuted, fontSize = 12.sp)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(SearchMediaType.entries) { mediaType ->
-                        FilterChip(
+                        ZenflixFilterPill(
+                            label = mediaType.label,
                             selected = state.filter.type == mediaType,
-                            onClick = { vm.updateFilter { it.copy(type = mediaType) } },
-                            label = { Text(mediaType.label) }
+                            onClick = { vm.updateFilter { it.copy(type = mediaType) } }
                         )
                     }
                 }
@@ -829,10 +915,10 @@ fun MobileSearchScreen(
                 Text("Sort By", color = ZenflixColors.OnSurfaceMuted, fontSize = 12.sp)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(SearchSort.entries) { sortOpt ->
-                        FilterChip(
+                        ZenflixFilterPill(
+                            label = sortOpt.label,
                             selected = state.filter.sort == sortOpt,
-                            onClick = { vm.updateFilter { it.copy(sort = sortOpt) } },
-                            label = { Text(sortOpt.label) }
+                            onClick = { vm.updateFilter { it.copy(sort = sortOpt) } }
                         )
                     }
                 }
@@ -840,21 +926,21 @@ fun MobileSearchScreen(
                 Text("Genre", color = ZenflixColors.OnSurfaceMuted, fontSize = 12.sp)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     item {
-                        FilterChip(
+                        ZenflixFilterPill(
+                            label = "All",
                             selected = state.filter.genre.isBlank(),
-                            onClick = { vm.updateFilter { it.copy(genre = "") } },
-                            label = { Text("All") }
+                            onClick = { vm.updateFilter { it.copy(genre = "") } }
                         )
                     }
                     items(state.availableGenres) { genre ->
-                        FilterChip(
+                        ZenflixFilterPill(
+                            label = genre,
                             selected = state.filter.genre.equals(genre, ignoreCase = true),
                             onClick = {
                                 vm.updateFilter {
                                     it.copy(genre = if (it.genre.equals(genre, ignoreCase = true)) "" else genre)
                                 }
-                            },
-                            label = { Text(genre) }
+                            }
                         )
                     }
                 }
@@ -862,10 +948,10 @@ fun MobileSearchScreen(
                 Text("Release Year", color = ZenflixColors.OnSurfaceMuted, fontSize = 12.sp)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(SearchYearRange.entries) { yr ->
-                        FilterChip(
+                        ZenflixFilterPill(
+                            label = yr.label,
                             selected = state.filter.yearRange == yr,
-                            onClick = { vm.updateFilter { it.copy(yearRange = yr) } },
-                            label = { Text(yr.label) }
+                            onClick = { vm.updateFilter { it.copy(yearRange = yr) } }
                         )
                     }
                 }
@@ -873,25 +959,25 @@ fun MobileSearchScreen(
                 Text("Minimum Rating", color = ZenflixColors.OnSurfaceMuted, fontSize = 12.sp)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(listOf(null to "Any", 6.0 to "6+", 7.0 to "7+", 8.0 to "8+")) { (ratingVal, label) ->
-                        FilterChip(
+                        ZenflixFilterPill(
+                            label = label,
                             selected = state.filter.minRating == ratingVal,
-                            onClick = { vm.updateFilter { it.copy(minRating = ratingVal) } },
-                            label = { Text(label) }
+                            onClick = { vm.updateFilter { it.copy(minRating = ratingVal) } }
                         )
                     }
                 }
 
                 Text("Quality & Availability", color = ZenflixColors.OnSurfaceMuted, fontSize = 12.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
+                    ZenflixFilterPill(
+                        label = "4K UHD Only",
                         selected = state.filter.uhdOnly,
-                        onClick = { vm.updateFilter { it.copy(uhdOnly = !it.uhdOnly) } },
-                        label = { Text("4K UHD Only") }
+                        onClick = { vm.updateFilter { it.copy(uhdOnly = !it.uhdOnly) } }
                     )
-                    FilterChip(
+                    ZenflixFilterPill(
+                        label = "Playable Only",
                         selected = state.filter.playableOnly,
-                        onClick = { vm.updateFilter { it.copy(playableOnly = !it.playableOnly) } },
-                        label = { Text("Playable Only") }
+                        onClick = { vm.updateFilter { it.copy(playableOnly = !it.playableOnly) } }
                     )
                 }
 
@@ -910,8 +996,13 @@ private fun SearchResultRow(card: TitleCard, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(ZenflixColors.Surface)
+            .zenflixGlass(
+                shape = RoundedCornerShape(12.dp),
+                alpha = 0.86f,
+                borderAlphaTop = 0.14f,
+                borderAlphaBottom = 0.04f,
+                borderWidthDp = 0.75f
+            )
             .clickable(onClick = onClick)
             .padding(10.dp),
         verticalAlignment = Alignment.CenterVertically

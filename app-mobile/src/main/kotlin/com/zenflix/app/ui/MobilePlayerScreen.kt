@@ -90,6 +90,7 @@ import com.zenflix.core.player.SourceKind
 import com.zenflix.core.ui.components.BadgePill
 import com.zenflix.core.ui.components.DualSubtitleOverlay
 import com.zenflix.core.ui.components.formatTimeMs
+import com.zenflix.core.ui.components.zenflixGlass
 import com.zenflix.core.ui.icons.ZenflixIcons
 import com.zenflix.core.ui.theme.ZenflixColors
 import com.zenflix.core.ui.vm.PlayerViewModel
@@ -272,7 +273,11 @@ fun MobilePlayerScreen(
             ) {
                 IconButton(
                     onClick = onBack,
-                    modifier = Modifier.background(Color.Black.copy(alpha = 0.6f), CircleShape)
+                    modifier = Modifier.zenflixGlass(
+                        shape = CircleShape,
+                        alpha = 0.65f,
+                        baseColor = Color(0xFF0A0F1A)
+                    )
                 ) {
                     Icon(ZenflixIcons.ArrowBack, contentDescription = "Back", tint = Color.White)
                 }
@@ -467,12 +472,15 @@ fun MobilePlayerScreen(
 
             // Hold-to-2x Speed indicator
             if (holdSpeedActive) {
-                Surface(
-                    color = Color.Black.copy(alpha = 0.78f),
-                    shape = RoundedCornerShape(20.dp),
+                Box(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .padding(top = 24.dp)
+                        .zenflixGlass(
+                            shape = CircleShape,
+                            alpha = 0.72f,
+                            baseColor = Color(0xFF0A0F1A)
+                        )
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
@@ -489,12 +497,15 @@ fun MobilePlayerScreen(
             if (seekFlashSide != 0 && seekFlashSeconds != 0) {
                 val isForward = seekFlashSide > 0
                 val label = if (seekFlashSeconds > 0) "+${seekFlashSeconds}s" else "${seekFlashSeconds}s"
-                Surface(
-                    color = Color.Black.copy(alpha = 0.72f),
-                    shape = CircleShape,
+                Box(
                     modifier = Modifier
                         .align(if (isForward) Alignment.CenterEnd else Alignment.CenterStart)
                         .padding(horizontal = 56.dp)
+                        .zenflixGlass(
+                            shape = CircleShape,
+                            alpha = 0.68f,
+                            baseColor = Color(0xFF0A0F1A)
+                        )
                 ) {
                     Column(
                         modifier = Modifier.padding(horizontal = 22.dp, vertical = 16.dp),
@@ -514,10 +525,14 @@ fun MobilePlayerScreen(
             // Horizontal Slide Seek Preview Pill
             gestureScrubTargetMs?.let { targetMs ->
                 val signed = if (gestureScrubDeltaSec >= 0) "+${gestureScrubDeltaSec}s" else "${gestureScrubDeltaSec}s"
-                Surface(
-                    color = Color.Black.copy(alpha = 0.82f),
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.align(Alignment.Center)
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .zenflixGlass(
+                            shape = RoundedCornerShape(16.dp),
+                            alpha = 0.78f,
+                            baseColor = Color(0xFF0A0F1A)
+                        )
                 ) {
                     Column(
                         modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp),
@@ -541,12 +556,15 @@ fun MobilePlayerScreen(
 
             // Brightness / Volume Vertical Slide Pill
             verticalHudFraction?.let { frac ->
-                Surface(
-                    color = Color.Black.copy(alpha = 0.78f),
-                    shape = RoundedCornerShape(14.dp),
+                Box(
                     modifier = Modifier
                         .align(if (verticalHudIsBrightness) Alignment.CenterStart else Alignment.CenterEnd)
                         .padding(horizontal = 28.dp)
+                        .zenflixGlass(
+                            shape = RoundedCornerShape(16.dp),
+                            alpha = 0.74f,
+                            baseColor = Color(0xFF0A0F1A)
+                        )
                 ) {
                     Column(
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
@@ -595,7 +613,9 @@ fun MobilePlayerScreen(
                     Box(Modifier.fillMaxSize().padding(20.dp)) {
                         IconButton(
                             onClick = { isLocked = false },
-                            modifier = Modifier.align(Alignment.TopStart).background(Color.Black.copy(alpha = 0.6f), CircleShape)
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .zenflixGlass(shape = CircleShape, alpha = 0.65f, baseColor = Color(0xFF0A0F1A))
                         ) {
                             Icon(ZenflixIcons.Lock, contentDescription = "Unlock", tint = ZenflixColors.Secondary)
                         }
@@ -663,7 +683,15 @@ fun MobilePlayerScreen(
                             }
                             IconButton(
                                 onClick = { vm.playerController.togglePlayPause() },
-                                modifier = Modifier.size(64.dp).background(Color.White.copy(alpha = 0.2f), CircleShape)
+                                modifier = Modifier
+                                    .size(64.dp)
+                                    .zenflixGlass(
+                                        shape = CircleShape,
+                                        alpha = 0.35f,
+                                        borderAlphaTop = 0.32f,
+                                        borderAlphaBottom = 0.10f,
+                                        baseColor = Color.White
+                                    )
                             ) {
                                 Icon(
                                     imageVector = if (state.runtime.isPlaying) ZenflixIcons.Pause else ZenflixIcons.Play,

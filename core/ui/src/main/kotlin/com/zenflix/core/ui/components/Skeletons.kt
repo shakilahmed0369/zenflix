@@ -169,7 +169,7 @@ fun PosterGridSkeleton(
     val brush = rememberShimmerBrush()
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minSize = 112.dp),
-        contentPadding = PaddingValues(start = 12.dp, top = 12.dp, end = 12.dp, bottom = bottomClearance + 16.dp),
+        contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = bottomClearance + 20.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
         userScrollEnabled = false,

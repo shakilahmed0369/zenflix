@@ -3,6 +3,7 @@ package com.zenflix.core.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,14 +12,16 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -27,8 +30,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -93,10 +99,10 @@ fun PosterCard(
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 if (card.isUhd) {
-                    BadgePill(text = "4K", containerColor = Color.Black.copy(alpha = 0.72f), textColor = ZenflixColors.Secondary)
+                    BadgePill(text = "4K", containerColor = Color(0xFF0A0F1A).copy(alpha = 0.72f), textColor = ZenflixColors.Secondary)
                 }
                 if (card.isAnime) {
-                    BadgePill(text = "ANIME", containerColor = Color.Black.copy(alpha = 0.72f), textColor = Color.White)
+                    BadgePill(text = "ANIME", containerColor = Color(0xFF0A0F1A).copy(alpha = 0.72f), textColor = Color.White)
                 }
             }
 
@@ -106,9 +112,14 @@ fun PosterCard(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(6.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(Color.Black.copy(alpha = 0.72f))
-                        .padding(horizontal = 5.dp, vertical = 2.dp)
+                        .zenflixGlass(
+                            shape = RoundedCornerShape(7.dp),
+                            alpha = 0.68f,
+                            borderAlphaTop = 0.22f,
+                            borderAlphaBottom = 0.06f,
+                            baseColor = Color(0xFF0A0F1A)
+                        )
+                        .padding(horizontal = 6.dp, vertical = 3.dp)
                 ) {
                     Icon(
                         imageVector = ZenflixIcons.Star,
@@ -271,6 +282,153 @@ fun ContinueWatchingCard(
     }
 }
 
+/**
+ * Applies Zenflix's dark glossy glass surface: a vertical translucent gradient paired with
+ * a subtle top-lit hairline rim border matching the floating navigation dock.
+ */
+@Composable
+fun Modifier.zenflixGlass(
+    shape: Shape = RoundedCornerShape(12.dp),
+    alpha: Float = 0.74f,
+    borderAlphaTop: Float = 0.22f,
+    borderAlphaBottom: Float = 0.05f,
+    borderWidthDp: Float = 0.85f,
+    baseColor: Color = ZenflixColors.Surface
+): Modifier {
+    val isLite = LocalLiteMode.current
+    val fillAlpha = if (isLite) (alpha + 0.16f).coerceAtMost(0.95f) else alpha
+    return this
+        .clip(shape)
+        .background(
+            brush = Brush.verticalGradient(
+                colors = listOf(
+                    baseColor.copy(alpha = (fillAlpha + 0.06f).coerceAtMost(0.96f)),
+                    baseColor.copy(alpha = fillAlpha)
+                )
+            ),
+            shape = shape
+        )
+        .border(
+            width = borderWidthDp.dp,
+            brush = Brush.verticalGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = borderAlphaTop),
+                    Color.White.copy(alpha = borderAlphaBottom)
+                )
+            ),
+            shape = shape
+        )
+}
+
+@Composable
+fun ZenflixFilterPill(
+    label: String,
+    selected: Boolean = false,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    selectedTint: Color? = null
+) {
+    val activeBase = selectedTint ?: ZenflixColors.SurfaceElevated
+    Box(
+        modifier = modifier
+            .heightIn(min = 34.dp)
+            .zenflixGlass(
+                shape = CircleShape,
+                alpha = if (selected) 0.88f else 0.70f,
+                borderAlphaTop = if (selected) 0.34f else 0.20f,
+                borderAlphaBottom = if (selected) 0.10f else 0.05f,
+                borderWidthDp = if (selected) 1.0f else 0.85f,
+                baseColor = if (selected) activeBase else ZenflixColors.Surface
+            )
+            .then(
+                if (selected && selectedTint == null) {
+                    Modifier.background(Color.White.copy(alpha = 0.08f), CircleShape)
+                } else {
+                    Modifier
+                }
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 7.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            color = if (selected) Color.White else ZenflixColors.OnSurfaceMuted,
+            style = TextStyle(
+                fontSize = 12.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                platformStyle = PlatformTextStyle(includeFontPadding = false)
+            ),
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+fun ZenflixSegmentedTabs(
+    tabs: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    scrollable: Boolean = false
+) {
+    val rowModifier = modifier
+        .fillMaxWidth()
+        .zenflixGlass(
+            shape = CircleShape,
+            alpha = 0.78f,
+            borderAlphaTop = 0.22f,
+            borderAlphaBottom = 0.06f
+        )
+        .padding(4.dp)
+        .let { if (scrollable) it.horizontalScroll(rememberScrollState()) else it }
+
+    Row(
+        modifier = rowModifier,
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        tabs.forEachIndexed { idx, label ->
+            val selected = idx == selectedIndex
+            val itemModifier = if (scrollable) Modifier else Modifier.weight(1f)
+            Box(
+                modifier = itemModifier
+                    .heightIn(min = 36.dp)
+                    .clip(CircleShape)
+                    .then(
+                        if (selected) {
+                            Modifier.zenflixGlass(
+                                shape = CircleShape,
+                                alpha = 0.28f,
+                                borderAlphaTop = 0.26f,
+                                borderAlphaBottom = 0.06f,
+                                borderWidthDp = 0.75f,
+                                baseColor = Color.White
+                            )
+                        } else {
+                            Modifier
+                        }
+                    )
+                    .clickable { onSelect(idx) }
+                    .padding(horizontal = if (scrollable) 14.dp else 8.dp, vertical = 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = label,
+                    color = if (selected) Color.White else ZenflixColors.OnSurfaceMuted,
+                    style = TextStyle(
+                        fontSize = 12.sp,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        platformStyle = PlatformTextStyle(includeFontPadding = false)
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
 @Composable
 fun BadgePill(
     text: String,
@@ -278,17 +436,23 @@ fun BadgePill(
     textColor: Color = ZenflixColors.OnSurface,
     modifier: Modifier = Modifier
 ) {
-    Surface(
-        color = containerColor,
-        shape = RoundedCornerShape(5.dp),
+    Box(
         modifier = modifier
+            .zenflixGlass(
+                shape = RoundedCornerShape(7.dp),
+                alpha = containerColor.alpha.coerceAtLeast(0.72f),
+                borderAlphaTop = 0.20f,
+                borderAlphaBottom = 0.05f,
+                borderWidthDp = 0.75f,
+                baseColor = containerColor.copy(alpha = 1f)
+            )
     ) {
         Text(
             text = text,
             color = textColor,
             fontSize = 10.sp,
             fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.5.dp)
         )
     }
 }

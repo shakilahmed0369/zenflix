@@ -32,17 +32,13 @@ import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -73,6 +69,9 @@ import com.zenflix.core.network.ImageUrlResolver
 import com.zenflix.core.ui.components.BadgePill
 import com.zenflix.core.ui.components.ListRowsSkeleton
 import com.zenflix.core.ui.components.PosterCard
+import com.zenflix.core.ui.components.ZenflixFilterPill
+import com.zenflix.core.ui.components.ZenflixSegmentedTabs
+import com.zenflix.core.ui.components.zenflixGlass
 import com.zenflix.core.ui.icons.ZenflixIcons
 import com.zenflix.core.ui.theme.LocalBottomOverlayPadding
 import com.zenflix.core.ui.theme.ZenflixColors
@@ -159,8 +158,11 @@ fun MobileLibraryScreen(
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(ZenflixColors.SurfaceElevated)
+                        .zenflixGlass(
+                            shape = CircleShape,
+                            alpha = 0.80f,
+                            baseColor = ZenflixColors.SurfaceElevated
+                        )
                         .clickable { showProfileDialog = true }
                         .padding(horizontal = 10.dp, vertical = 6.dp)
                 ) {
@@ -179,53 +181,47 @@ fun MobileLibraryScreen(
             }
         }
 
-        ScrollableTabRow(
-            selectedTabIndex = selectedTab,
-            containerColor = ZenflixColors.Surface,
-            edgePadding = 12.dp
-        ) {
-            listOf("Saved", "Lists", "History", "Downloads", "Settings").forEachIndexed { idx, label ->
-                Tab(
-                    selected = selectedTab == idx,
-                    onClick = { selectedTab = idx },
-                    text = { Text(label, fontSize = 13.sp, maxLines = 1) }
-                )
-            }
-        }
+        ZenflixSegmentedTabs(
+            tabs = listOf("Saved", "Lists", "History", "Downloads", "Settings"),
+            selectedIndex = selectedTab,
+            onSelect = { selectedTab = it },
+            scrollable = true,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+        )
 
         when (selectedTab) {
             0 -> {
                 // Library Folders
                 LazyRow(
-                    contentPadding = PaddingValues(12.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     item {
-                        FilterChip(
+                        ZenflixFilterPill(
+                            label = "All (${state.libraryItems.size})",
                             selected = selectedFolder == null,
-                            onClick = { selectedFolder = null },
-                            label = { Text("All (${state.libraryItems.size})") }
+                            onClick = { selectedFolder = null }
                         )
                     }
                     items(LibraryFolder.entries) { f ->
                         val cnt = state.libraryItems.count { it.folder == f }
-                        FilterChip(
+                        ZenflixFilterPill(
+                            label = "${f.label} ($cnt)",
                             selected = selectedFolder == f,
-                            onClick = { selectedFolder = f },
-                            label = { Text("${f.label} ($cnt)") }
+                            onClick = { selectedFolder = f }
                         )
                     }
                 }
 
                 val filtered = state.libraryItems.filter { selectedFolder == null || it.folder == selectedFolder }
                 if (filtered.isEmpty()) {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Box(Modifier.fillMaxSize().padding(bottom = bottomClearance), contentAlignment = Alignment.Center) {
                         Text("No titles saved here yet.", color = ZenflixColors.OnSurfaceMuted)
                     }
                 } else {
                     LazyVerticalGrid(
                         columns = GridCells.Adaptive(112.dp),
-                        contentPadding = PaddingValues(start = 12.dp, top = 12.dp, end = 12.dp, bottom = bottomClearance + 16.dp),
+                        contentPadding = PaddingValues(start = 16.dp, top = 4.dp, end = 16.dp, bottom = bottomClearance + 20.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
@@ -367,12 +363,13 @@ fun MobileLibraryScreen(
                 ) {
                     item {
                         Text("Performance & Compatibility", color = ZenflixColors.Secondary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            LiteGraphicsMode.entries.forEach { mode ->
-                                FilterChip(
+                        Spacer(Modifier.height(8.dp))
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(LiteGraphicsMode.entries) { mode ->
+                                ZenflixFilterPill(
+                                    label = mode.label,
                                     selected = state.settings.liteGraphicsMode == mode,
-                                    onClick = { vm.setLiteMode(mode) },
-                                    label = { Text(mode.label, fontSize = 12.sp) }
+                                    onClick = { vm.setLiteMode(mode) }
                                 )
                             }
                         }
@@ -409,8 +406,13 @@ fun MobileLibraryScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(ZenflixColors.Surface)
+                                .zenflixGlass(
+                                    shape = RoundedCornerShape(12.dp),
+                                    alpha = 0.84f,
+                                    borderAlphaTop = 0.16f,
+                                    borderAlphaBottom = 0.04f,
+                                    borderWidthDp = 0.75f
+                                )
                                 .padding(12.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
@@ -578,11 +580,12 @@ fun MobileDiscoverHubScreen(
 ) {
     var tab by remember { mutableIntStateOf(0) }
     Column(Modifier.fillMaxSize().background(ZenflixColors.Background)) {
-        TabRow(selectedTabIndex = tab, containerColor = ZenflixColors.Surface) {
-            listOf("Tonight", "Schedule", "Franchises").forEachIndexed { idx, label ->
-                Tab(selected = tab == idx, onClick = { tab = idx }, text = { Text(label) })
-            }
-        }
+        ZenflixSegmentedTabs(
+            tabs = listOf("Tonight", "Schedule", "Franchises"),
+            selectedIndex = tab,
+            onSelect = { tab = it },
+            modifier = Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 4.dp)
+        )
         when (tab) {
             0 -> MobileTonightTab(tonightVm, onOpenTitle)
             1 -> MobileScheduleTab(scheduleVm, onOpenTitle)
@@ -595,7 +598,7 @@ fun MobileDiscoverHubScreen(
 private fun MobileTonightTab(vm: TonightViewModel, onOpenTitle: (String) -> Unit) {
     val state by vm.uiState.collectAsStateWithLifecycle()
     val bottomClearance = LocalBottomOverlayPadding.current
-    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 16.dp)) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text("What to watch tonight?", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Button(onClick = vm::rollPicks) {
@@ -604,30 +607,35 @@ private fun MobileTonightTab(vm: TonightViewModel, onOpenTitle: (String) -> Unit
                 Text("Spin 5")
             }
         }
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp)) {
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 10.dp, bottom = 8.dp)) {
             items(listOf("" to "Any Mood", "thrilling" to "Thrilling", "funny" to "Funny", "warm" to "Feel-Good", "scary" to "Scary", "smart" to "Smart")) { (k, label) ->
-                FilterChip(selected = state.mood == k, onClick = { vm.setMood(k) }, label = { Text(label) })
+                ZenflixFilterPill(label = label, selected = state.mood == k, onClick = { vm.setMood(k) })
             }
         }
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(listOf(null to "Any time", 90 to "< 1.5h", 120 to "< 2h", 180 to "< 3h")) { (mins, label) ->
-                FilterChip(selected = state.maxMinutes == mins, onClick = { vm.setMaxMinutes(mins) }, label = { Text(label) })
+                ZenflixFilterPill(label = label, selected = state.maxMinutes == mins, onClick = { vm.setMaxMinutes(mins) })
             }
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(14.dp))
         if (state.isLoading) {
             ListRowsSkeleton(rowCount = 5, showThumb = true, bottomClearance = bottomClearance)
         } else {
             LazyColumn(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
-                contentPadding = PaddingValues(bottom = bottomClearance + 16.dp)
+                contentPadding = PaddingValues(bottom = bottomClearance + 20.dp)
             ) {
                 items(state.picks, key = { it.id }) { card ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(ZenflixColors.Surface)
+                            .zenflixGlass(
+                                shape = RoundedCornerShape(12.dp),
+                                alpha = 0.86f,
+                                borderAlphaTop = 0.14f,
+                                borderAlphaBottom = 0.04f,
+                                borderWidthDp = 0.75f
+                            )
                             .clickable { onOpenTitle(card.id) }
                             .padding(10.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -657,24 +665,32 @@ private fun MobileScheduleTab(vm: ScheduleViewModel, onOpenTitle: (String) -> Un
     val bottomClearance = LocalBottomOverlayPadding.current
     val filtered = state.allEntries.filter { state.selectedKind.isEmpty() || it.kind == state.selectedKind }.take(100)
     Column(Modifier.fillMaxSize()) {
-        LazyRow(contentPadding = PaddingValues(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyRow(
+            contentPadding = PaddingValues(start = 16.dp, top = 10.dp, end = 16.dp, bottom = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             items(listOf("" to "All", "episode" to "TV", "anime" to "Anime", "digital" to "Digital", "theatre" to "Theatres")) { (k, label) ->
-                FilterChip(selected = state.selectedKind == k, onClick = { vm.setKind(k) }, label = { Text(label) })
+                ZenflixFilterPill(label = label, selected = state.selectedKind == k, onClick = { vm.setKind(k) })
             }
         }
         if (state.isLoading) {
             ListRowsSkeleton(rowCount = 7, showThumb = false, bottomClearance = bottomClearance, horizontalPadding = 16.dp)
         } else {
             LazyColumn(
-                contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = bottomClearance + 16.dp),
+                contentPadding = PaddingValues(start = 16.dp, top = 4.dp, end = 16.dp, bottom = bottomClearance + 20.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(filtered) { entry ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(ZenflixColors.Surface)
+                            .zenflixGlass(
+                                shape = RoundedCornerShape(10.dp),
+                                alpha = 0.86f,
+                                borderAlphaTop = 0.14f,
+                                borderAlphaBottom = 0.04f,
+                                borderWidthDp = 0.75f
+                            )
                             .clickable { onOpenTitle(entry.title.id) }
                             .padding(12.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -711,7 +727,7 @@ private fun MobileFranchisesTab(vm: FranchisesViewModel, onOpenTitle: (String) -
             }
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(112.dp),
-                contentPadding = PaddingValues(start = 12.dp, top = 12.dp, end = 12.dp, bottom = bottomClearance + 16.dp),
+                contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = bottomClearance + 20.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
@@ -725,15 +741,20 @@ private fun MobileFranchisesTab(vm: FranchisesViewModel, onOpenTitle: (String) -
             ListRowsSkeleton(rowCount = 7, showThumb = false, bottomClearance = bottomClearance, horizontalPadding = 16.dp)
         } else {
             LazyColumn(
-                contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = bottomClearance + 16.dp),
+                contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = bottomClearance + 20.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 items(state.franchises, key = { it.slug }) { fran ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(ZenflixColors.Surface)
+                            .zenflixGlass(
+                                shape = RoundedCornerShape(12.dp),
+                                alpha = 0.86f,
+                                borderAlphaTop = 0.14f,
+                                borderAlphaBottom = 0.04f,
+                                borderWidthDp = 0.75f
+                            )
                             .clickable { vm.openFranchise(fran.slug) }
                             .padding(14.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
