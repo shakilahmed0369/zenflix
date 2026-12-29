@@ -71,8 +71,10 @@ import com.zenflix.core.model.LiteGraphicsMode
 import com.zenflix.core.model.UserProfile
 import com.zenflix.core.network.ImageUrlResolver
 import com.zenflix.core.ui.components.BadgePill
+import com.zenflix.core.ui.components.ListRowsSkeleton
 import com.zenflix.core.ui.components.PosterCard
 import com.zenflix.core.ui.icons.ZenflixIcons
+import com.zenflix.core.ui.theme.LocalBottomOverlayPadding
 import com.zenflix.core.ui.theme.ZenflixColors
 import com.zenflix.core.ui.vm.AppUpdateUiState
 import com.zenflix.core.ui.vm.FranchisesViewModel
@@ -118,6 +120,8 @@ fun MobileLibraryScreen(
             }
         }
     }
+
+    val bottomClearance = LocalBottomOverlayPadding.current
 
     Column(
         modifier = Modifier
@@ -221,7 +225,7 @@ fun MobileLibraryScreen(
                 } else {
                     LazyVerticalGrid(
                         columns = GridCells.Adaptive(112.dp),
-                        contentPadding = PaddingValues(12.dp),
+                        contentPadding = PaddingValues(start = 12.dp, top = 12.dp, end = 12.dp, bottom = bottomClearance + 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
@@ -243,7 +247,10 @@ fun MobileLibraryScreen(
                         Text("Create Custom List")
                     }
                     Spacer(Modifier.height(12.dp))
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    LazyColumn(
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        contentPadding = PaddingValues(bottom = bottomClearance + 16.dp)
+                    ) {
                         items(state.customLists, key = { it.id }) { list ->
                             Row(
                                 modifier = Modifier
@@ -276,7 +283,10 @@ fun MobileLibraryScreen(
                         }
                     }
                     val fmt = remember { SimpleDateFormat("MMM d, yyyy · HH:mm", Locale.getDefault()) }
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    LazyColumn(
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        contentPadding = PaddingValues(bottom = bottomClearance + 16.dp)
+                    ) {
                         items(state.history, key = { it.id }) { h ->
                             val card = h.titleSnapshot
                             Row(
@@ -305,7 +315,7 @@ fun MobileLibraryScreen(
             3 -> {
                 // Offline Downloads
                 LazyColumn(
-                    contentPadding = PaddingValues(16.dp),
+                    contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = bottomClearance + 16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.fillMaxSize()
                 ) {
@@ -351,7 +361,7 @@ fun MobileLibraryScreen(
             4 -> {
                 // Settings & Local Backup
                 LazyColumn(
-                    contentPadding = PaddingValues(16.dp),
+                    contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = bottomClearance + 16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.fillMaxSize()
                 ) {
@@ -584,7 +594,8 @@ fun MobileDiscoverHubScreen(
 @Composable
 private fun MobileTonightTab(vm: TonightViewModel, onOpenTitle: (String) -> Unit) {
     val state by vm.uiState.collectAsStateWithLifecycle()
-    Column(Modifier.fillMaxSize().padding(16.dp)) {
+    val bottomClearance = LocalBottomOverlayPadding.current
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 16.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text("What to watch tonight?", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Button(onClick = vm::rollPicks) {
@@ -605,9 +616,12 @@ private fun MobileTonightTab(vm: TonightViewModel, onOpenTitle: (String) -> Unit
         }
         Spacer(Modifier.height(12.dp))
         if (state.isLoading) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            ListRowsSkeleton(rowCount = 5, showThumb = true, bottomClearance = bottomClearance)
         } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(bottom = bottomClearance + 16.dp)
+            ) {
                 items(state.picks, key = { it.id }) { card ->
                     Row(
                         modifier = Modifier
@@ -640,6 +654,7 @@ private fun MobileTonightTab(vm: TonightViewModel, onOpenTitle: (String) -> Unit
 @Composable
 private fun MobileScheduleTab(vm: ScheduleViewModel, onOpenTitle: (String) -> Unit) {
     val state by vm.uiState.collectAsStateWithLifecycle()
+    val bottomClearance = LocalBottomOverlayPadding.current
     val filtered = state.allEntries.filter { state.selectedKind.isEmpty() || it.kind == state.selectedKind }.take(100)
     Column(Modifier.fillMaxSize()) {
         LazyRow(contentPadding = PaddingValues(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -648,9 +663,12 @@ private fun MobileScheduleTab(vm: ScheduleViewModel, onOpenTitle: (String) -> Un
             }
         }
         if (state.isLoading) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            ListRowsSkeleton(rowCount = 7, showThumb = false, bottomClearance = bottomClearance, horizontalPadding = 16.dp)
         } else {
-            LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyColumn(
+                contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = bottomClearance + 16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 items(filtered) { entry ->
                     Row(
                         modifier = Modifier
@@ -678,6 +696,7 @@ private fun MobileScheduleTab(vm: ScheduleViewModel, onOpenTitle: (String) -> Un
 @Composable
 private fun MobileFranchisesTab(vm: FranchisesViewModel, onOpenTitle: (String) -> Unit) {
     val state by vm.uiState.collectAsStateWithLifecycle()
+    val bottomClearance = LocalBottomOverlayPadding.current
     val detail = state.selectedDetail
     if (detail != null) {
         Column(Modifier.fillMaxSize()) {
@@ -692,7 +711,7 @@ private fun MobileFranchisesTab(vm: FranchisesViewModel, onOpenTitle: (String) -
             }
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(112.dp),
-                contentPadding = PaddingValues(12.dp),
+                contentPadding = PaddingValues(start = 12.dp, top = 12.dp, end = 12.dp, bottom = bottomClearance + 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
@@ -703,9 +722,12 @@ private fun MobileFranchisesTab(vm: FranchisesViewModel, onOpenTitle: (String) -
         }
     } else {
         if (state.isLoading) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            ListRowsSkeleton(rowCount = 7, showThumb = false, bottomClearance = bottomClearance, horizontalPadding = 16.dp)
         } else {
-            LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            LazyColumn(
+                contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = bottomClearance + 16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 items(state.franchises, key = { it.slug }) { fran ->
                     Row(
                         modifier = Modifier

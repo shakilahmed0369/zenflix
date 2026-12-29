@@ -74,9 +74,13 @@ import com.zenflix.core.model.TitleCard
 import com.zenflix.core.network.ImageUrlResolver
 import com.zenflix.core.ui.components.BadgePill
 import com.zenflix.core.ui.components.ContinueWatchingCard
+import com.zenflix.core.ui.components.HomeSkeleton
+import com.zenflix.core.ui.components.ListRowsSkeleton
 import com.zenflix.core.ui.components.PosterCard
+import com.zenflix.core.ui.components.PosterGridSkeleton
 import com.zenflix.core.ui.components.formatDurationMinutes
 import com.zenflix.core.ui.icons.ZenflixIcons
+import com.zenflix.core.ui.theme.LocalBottomOverlayPadding
 import com.zenflix.core.ui.theme.LocalLiteMode
 import com.zenflix.core.ui.theme.ZenflixColors
 import com.zenflix.core.ui.theme.ZenflixTypography
@@ -101,11 +105,10 @@ fun MobileHomeScreen(
 ) {
     val state by vm.uiState.collectAsStateWithLifecycle()
     val isLite = LocalLiteMode.current
+    val bottomClearance = LocalBottomOverlayPadding.current
 
     if (state.isLoading && state.rails.isEmpty()) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-        }
+        HomeSkeleton(bottomClearance = bottomClearance)
         return
     }
 
@@ -128,7 +131,7 @@ fun MobileHomeScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(ZenflixColors.Background),
-        contentPadding = PaddingValues(bottom = 24.dp)
+        contentPadding = PaddingValues(bottom = bottomClearance + 16.dp)
     ) {
         // Top Header Overlay
         item(key = "header") {
@@ -482,15 +485,14 @@ fun MobileBrowseScreen(
 
         Spacer(Modifier.height(8.dp))
 
+        val bottomClearance = LocalBottomOverlayPadding.current
         if (state.isLoading && state.items.isEmpty()) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
-            }
+            PosterGridSkeleton(bottomClearance = bottomClearance)
         } else {
             LazyVerticalGrid(
                 state = gridState,
                 columns = GridCells.Adaptive(minSize = 112.dp),
-                contentPadding = PaddingValues(12.dp),
+                contentPadding = PaddingValues(start = 12.dp, top = 12.dp, end = 12.dp, bottom = bottomClearance + 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
                 modifier = Modifier.fillMaxSize()
@@ -747,10 +749,9 @@ fun MobileSearchScreen(
                 )
             }
 
+            val bottomClearance = LocalBottomOverlayPadding.current
             if (state.isSearching && displayed.isEmpty()) {
-                Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(modifier = Modifier.size(28.dp))
-                }
+                ListRowsSkeleton(rowCount = 6, showThumb = true, bottomClearance = bottomClearance)
             } else if (!state.isSearching && displayed.isEmpty()) {
                 Column(
                     modifier = Modifier
@@ -777,6 +778,7 @@ fun MobileSearchScreen(
             } else {
                 LazyColumn(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(bottom = bottomClearance + 16.dp),
                     modifier = Modifier.fillMaxSize()
                 ) {
                     items(displayed, key = { it.id }) { card ->
