@@ -95,7 +95,9 @@ jobs:
           EOF
 
       - name: Run unit tests
-        run: ./gradlew :core:network:testDebugUnitTest :core:ui:testDebugUnitTest :core:player:testDebugUnitTest :app-tv:testDebugUnitTest --no-daemon
+        run: |
+          chmod +x gradlew
+          ./gradlew :core:network:testDebugUnitTest :core:ui:testDebugUnitTest :core:player:testDebugUnitTest :app-tv:testDebugUnitTest --no-daemon
 
       - name: Build signed release APKs
         if: steps.rel.outputs.already_published != 'true' && (github.event_name == 'workflow_dispatch' || steps.rel.outputs.has_keystore == 'true')
