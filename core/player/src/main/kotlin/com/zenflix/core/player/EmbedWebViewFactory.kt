@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.view.ViewGroup
+import android.webkit.JavascriptInterface
 import android.webkit.JsPromptResult
 import android.webkit.JsResult
 import android.webkit.PermissionRequest
@@ -17,8 +18,10 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import com.zenflix.core.network.VidSrcApiClient
 import com.zenflix.core.network.ZenflixHttpConfig
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.io.ByteArrayInputStream
 import java.util.Collections
+import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
@@ -96,6 +99,21 @@ object EmbedWebViewFactory {
             "https://embed.beamcube.top/"
         }
         return mapOf("Referer" to referer)
+    }
+
+    /**
+     * Builds the URL to load for an embed source. VidSrc supports `startAt`
+     * directly in its embed URL; other embed players are seeked from injected
+     * page JavaScript once metadata is available.
+     */
+    fun buildEmbedLoadUrl(embedUrl: String, startPositionMs: Long): String {
+        if (startPositionMs <= 0L) return embedUrl
+        val host = embedUrl.toHttpUrlOrNull()?.host?.lowercase().orEmpty()
+        return if (host.isNotEmpty() && isVidSrcHost(host)) {
+            VidSrcApiClient.withStartAt(embedUrl, startPositionMs)
+        } else {
+            embedUrl
+        }
     }
 
     private fun isMediaOrSubtitleAsset(input: String): Boolean {
@@ -181,11 +199,13 @@ object EmbedWebViewFactory {
         return false
     }
 
-    @SuppressLint("SetJavaScriptEnabled")
+    @SuppressLint("SetJavaScriptEnabled", "JavascriptInterface")
     fun createEmbedPlayerView(
         context: Context,
         embedUrl: String,
-        onStreamSniffed: (url: String, referer: String?, isHls: Boolean) -> Unit
+        startPositionMs: Long = 0L,
+        onStreamSniffed: (url: String, referer: String?, isHls: Boolean) -> Unit,
+        onProgress: (positionMs: Long, durationMs: Long) -> Unit = { _, _ -> }
     ): WebView {
         val embedHost = runCatching { Uri.parse(embedUrl).host }.getOrNull()?.lowercase().orEmpty()
         val vidSrcMode = embedHost.isNotEmpty() && isVidSrcHost(embedHost)
@@ -193,6 +213,7 @@ object EmbedWebViewFactory {
         val trustedDataHosts = Collections.synchronizedSet(mutableSetOf<String>())
         val activeVidSrcReferer = AtomicReference(if (vidSrcMode) "https://$embedHost/" else null)
         val sniffedOnce = AtomicBoolean(false)
+        val startSec = String.format(Locale.US, "%.3f", startPositionMs.coerceAtLeast(0L) / 1000.0)
 
         return WebView(context).apply {
             layoutParams = ViewGroup.LayoutParams(
@@ -226,6 +247,8 @@ object EmbedWebViewFactory {
                     safeBrowsingEnabled = true
                 }
             }
+
+            addJavascriptInterface(EmbedJsBridge(this, onProgress), "ZenflixEmbed")
 
             // Suppress all JS dialogs, popups, and permission requests from embeds
             webChromeClient = object : WebChromeClient() {
@@ -378,6 +401,110 @@ object EmbedWebViewFactory {
                     } else {
                         ""
                     }
+                    val progressHook = if (vidSrcMode) {
+                        """
+                        (function() {
+                            if (window.__zfProgressHooked) return;
+                            window.__zfProgressHooked = true;
+                            window.addEventListener('message', function(e) {
+                                try {
+                                    var d = e && e.data;
+                                    if (typeof d === 'string') { d = JSON.parse(d); }
+                                    if (!d || d.type !== 'PLAYER_EVENT' || !d.data) return;
+                                    if (!window.ZenflixEmbed) return;
+                                    var p = Number(d.data.player_progress);
+                                    var dur = Number(d.data.player_duration);
+                                    if (!isFinite(p) || p < 0) return;
+                                    if (!isFinite(dur) || dur < 0) dur = 0;
+                                    window.ZenflixEmbed.reportProgress(p, dur);
+                                } catch (x) {}
+                            });
+                        })();
+                        """.trimIndent()
+                    } else {
+                        """
+                        (function() {
+                            if (window.__zfProgressHooked) return;
+                            window.__zfProgressHooked = true;
+                            var startSec = $startSec;
+                            var didStartSeek = false;
+                            function collectVideos(doc, out) {
+                                try {
+                                    var vids = doc.querySelectorAll('video');
+                                    for (var i = 0; i < vids.length; i++) out.push(vids[i]);
+                                    var frames = doc.querySelectorAll('iframe');
+                                    for (var j = 0; j < frames.length; j++) {
+                                        try {
+                                            var fd = frames[j].contentDocument;
+                                            if (fd) collectVideos(fd, out);
+                                        } catch (x) {}
+                                    }
+                                } catch (x) {}
+                            }
+                            function findBestVideo() {
+                                var vids = [];
+                                collectVideos(document, vids);
+                                var best = null;
+                                for (var i = 0; i < vids.length; i++) {
+                                    var v = vids[i];
+                                    if (!v) continue;
+                                    var d = isFinite(v.duration) ? v.duration : 0;
+                                    var bd = best && isFinite(best.duration) ? best.duration : 0;
+                                    if (!best || d > bd) best = v;
+                                }
+                                return best;
+                            }
+                            function applyStart() {
+                                if (didStartSeek || !(startSec > 0)) return;
+                                var vids = [];
+                                collectVideos(document, vids);
+                                for (var i = 0; i < vids.length; i++) {
+                                    var v = vids[i];
+                                    try {
+                                        if (v.readyState >= 1 && isFinite(v.duration)) {
+                                            if (startSec > 2 && startSec < v.duration - 2) {
+                                                v.currentTime = startSec;
+                                            }
+                                            didStartSeek = true;
+                                            return;
+                                        }
+                                        if (!v.__zfSeekBound) {
+                                            v.__zfSeekBound = true;
+                                            v.addEventListener('loadedmetadata', function(ev) {
+                                                if (didStartSeek) return;
+                                                try {
+                                                    var vv = ev.currentTarget;
+                                                    if (isFinite(vv.duration) && startSec > 2 && startSec < vv.duration - 2) {
+                                                        vv.currentTime = startSec;
+                                                    }
+                                                    didStartSeek = true;
+                                                } catch (x) {}
+                                            }, { once: true });
+                                        }
+                                    } catch (x) {}
+                                }
+                            }
+                            function reportProgress() {
+                                try {
+                                    if (!window.ZenflixEmbed) return;
+                                    if (startSec > 2 && !didStartSeek) return;
+                                    var best = findBestVideo();
+                                    if (!best || !isFinite(best.currentTime) || best.currentTime < 0) return;
+                                    var d = isFinite(best.duration) ? best.duration : 0;
+                                    if (d > 0 || best.currentTime > 0) {
+                                        window.ZenflixEmbed.reportProgress(best.currentTime, d);
+                                    }
+                                } catch (x) {}
+                            }
+                            applyStart();
+                            if (window.__zfProgressTimer) { clearInterval(window.__zfProgressTimer); }
+                            window.__zfProgressTimer = setInterval(function() {
+                                applyStart();
+                                reportProgress();
+                            }, 1000);
+                        })();
+                        """.trimIndent()
+                    }
                     view?.evaluateJavascript(
                         """
                         (function() {
@@ -398,13 +525,28 @@ object EmbedWebViewFactory {
                                 window.__zfCleanTimer = setInterval(clean, 600);
                             } catch(e) {}
                         })();
-                        """.trimIndent(),
+                        """.trimIndent() + "\n" + progressHook,
                         null
                     )
                 }
             }
 
             loadUrl(embedUrl, requestHeadersFor(embedUrl))
+        }
+    }
+
+    private class EmbedJsBridge(
+        private val webView: WebView,
+        private val onProgress: (positionMs: Long, durationMs: Long) -> Unit
+    ) {
+        @JavascriptInterface
+        fun reportProgress(positionSeconds: Double, durationSeconds: Double) {
+            if (!positionSeconds.isFinite() || !durationSeconds.isFinite()) return
+            val posMs = (positionSeconds.coerceAtLeast(0.0) * 1000.0).toLong()
+            val durMs = (durationSeconds.coerceAtLeast(0.0) * 1000.0).toLong()
+            if (posMs <= 0L && durMs <= 0L) return
+            val clampedPos = if (durMs > 0L) posMs.coerceIn(0L, durMs) else posMs
+            webView.post { onProgress(clampedPos, durMs) }
         }
     }
 }

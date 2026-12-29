@@ -75,6 +75,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -235,25 +236,33 @@ fun MobilePlayerScreen(
                 delay(5_500L)
                 extractingOverlay = false
             }
+            val embedLoadUrl = remember(activeSource.id, activeSource.url, state.embedStartPositionMs) {
+                EmbedWebViewFactory.buildEmbedLoadUrl(activeSource.url, state.embedStartPositionMs)
+            }
 
-            AndroidView(
-                factory = { ctx ->
-                    EmbedWebViewFactory.createEmbedPlayerView(ctx, activeSource.url) { url, referer, isHls ->
-                        vm.promoteSniffedStream(url, referer, isHls)
-                    }
-                },
-                update = { webView ->
-                    if (webView.url != activeSource.url) {
-                        webView.loadUrl(activeSource.url, EmbedWebViewFactory.requestHeadersFor(activeSource.url))
-                    }
-                },
-                onRelease = { webView ->
-                    webView.stopLoading()
-                    webView.loadUrl("about:blank")
-                    webView.destroy()
-                },
-                modifier = Modifier.fillMaxSize()
-            )
+            key(activeSource.id, embedLoadUrl) {
+                AndroidView(
+                    factory = { ctx ->
+                        EmbedWebViewFactory.createEmbedPlayerView(
+                            context = ctx,
+                            embedUrl = embedLoadUrl,
+                            startPositionMs = state.embedStartPositionMs,
+                            onStreamSniffed = { url, referer, isHls ->
+                                vm.promoteSniffedStream(url, referer, isHls)
+                            },
+                            onProgress = { posMs, durMs ->
+                                vm.onEmbedProgress(activeSource.id, posMs, durMs)
+                            }
+                        )
+                    },
+                    onRelease = { webView ->
+                        webView.stopLoading()
+                        webView.loadUrl("about:blank")
+                        webView.destroy()
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
 
             // Keep embed hidden behind clean loading backdrop while extracting native HLS stream
             if (extractingOverlay) {

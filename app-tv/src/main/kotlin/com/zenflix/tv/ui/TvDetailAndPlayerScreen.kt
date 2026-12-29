@@ -45,6 +45,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -397,24 +398,32 @@ fun TvPlayerScreen(
                     delay(5_500L)
                     extractingOverlay = false
                 }
-                AndroidView(
-                    factory = { ctx ->
-                        EmbedWebViewFactory.createEmbedPlayerView(ctx, source.url) { url, referer, isHls ->
-                            vm.promoteSniffedStream(url, referer, isHls)
-                        }
-                    },
-                    update = { webView ->
-                        if (webView.url != source.url) {
-                            webView.loadUrl(source.url, EmbedWebViewFactory.requestHeadersFor(source.url))
-                        }
-                    },
-                    onRelease = { webView ->
-                        webView.stopLoading()
-                        webView.loadUrl("about:blank")
-                        webView.destroy()
-                    },
-                    modifier = Modifier.fillMaxSize()
-                )
+                val embedLoadUrl = remember(source.id, source.url, state.embedStartPositionMs) {
+                    EmbedWebViewFactory.buildEmbedLoadUrl(source.url, state.embedStartPositionMs)
+                }
+                key(source.id, embedLoadUrl) {
+                    AndroidView(
+                        factory = { ctx ->
+                            EmbedWebViewFactory.createEmbedPlayerView(
+                                context = ctx,
+                                embedUrl = embedLoadUrl,
+                                startPositionMs = state.embedStartPositionMs,
+                                onStreamSniffed = { url, referer, isHls ->
+                                    vm.promoteSniffedStream(url, referer, isHls)
+                                },
+                                onProgress = { posMs, durMs ->
+                                    vm.onEmbedProgress(source.id, posMs, durMs)
+                                }
+                            )
+                        },
+                        onRelease = { webView ->
+                            webView.stopLoading()
+                            webView.loadUrl("about:blank")
+                            webView.destroy()
+                        },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
                 if (extractingOverlay) {
                     Box(
                         modifier = Modifier.fillMaxSize().background(Color.Black),

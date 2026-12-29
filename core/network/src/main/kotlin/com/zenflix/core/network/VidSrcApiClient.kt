@@ -6,10 +6,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.math.roundToLong
 
 /**
  * Client for the VidSrc embed API (https://vidsrc.sh/vidsrc/docs/).
@@ -49,6 +51,21 @@ class VidSrcApiClient @Inject constructor(
             return VID_SRC_DOMAINS.any { domain ->
                 clean == domain || clean.endsWith(".$domain")
             }
+        }
+
+        /**
+         * Adds/replaces the `startAt` query parameter (seconds) so VidSrc starts
+         * at the current position when switching sources or reopening a title.
+         */
+        fun withStartAt(url: String, positionMs: Long): String {
+            if (positionMs <= 0L) return url
+            val seconds = (positionMs / 1000.0).roundToLong()
+            if (seconds <= 0L) return url
+            val parsed = url.toHttpUrlOrNull() ?: return url
+            return parsed.newBuilder()
+                .setQueryParameter("startAt", seconds.toString())
+                .build()
+                .toString()
         }
     }
 

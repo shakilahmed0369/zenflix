@@ -44,6 +44,7 @@ data class PlayerScreenUiState(
     val episode: Int? = null,
     val sources: List<ResolvedPlayableSource> = emptyList(),
     val activeSource: ResolvedPlayableSource? = null,
+    val embedStartPositionMs: Long = 0L,
     val subtitles: List<SubtitleTrackDto> = emptyList(),
     val selectedPrimarySub: SubtitleTrackDto? = null,
     val selectedSecondarySub: SubtitleTrackDto? = null,
@@ -84,10 +85,19 @@ class PlayerViewModel @Inject constructor(
     private val bookmarksState = MutableStateFlow<List<PlaybackBookmark>>(emptyList())
     private val nextUpState = MutableStateFlow<NextUpResponse?>(null)
     private val errorState = MutableStateFlow<String?>(null)
+    private val embedStartPositionState = MutableStateFlow(0L)
 
     private var loadEpisodeJob: Job? = null
     private var bookmarksJob: Job? = null
     private var currentSkips: List<SkipSegment> = emptyList()
+
+    // WebView embeds are not backed by ExoPlayer, so their progress is reported
+    // from the injected JS bridge and carried across source switches.
+    private var embedStartPositionMs: Long = 0L
+    private var embedPositionMs: Long = 0L
+    private var embedDurationMs: Long = 0L
+    private var embedProgressConfirmed: Boolean = true
+    private var lastEmbedProgressSaveAtMs: Long = 0L
 
     val uiState: StateFlow<PlayerScreenUiState> = combine(
         resolvingState,
@@ -104,7 +114,8 @@ class PlayerViewModel @Inject constructor(
         bookmarksState,
         nextUpState,
         playerController.state,
-        errorState
+        errorState,
+        embedStartPositionState
     ) { values ->
         val resolving = values[0] as Boolean
         val tData = values[1] as TitleDataJson?
@@ -124,6 +135,7 @@ class PlayerViewModel @Inject constructor(
         val nextUp = values[12] as NextUpResponse?
         val runtime = values[13] as PlayerRuntimeState
         val err = values[14] as String?
+        val embedStartMs = values[15] as Long
 
         PlayerScreenUiState(
             isResolving = resolving,
@@ -132,6 +144,7 @@ class PlayerViewModel @Inject constructor(
             episode = e,
             sources = sources,
             activeSource = activeSrc,
+            embedStartPositionMs = embedStartMs,
             subtitles = subs,
             selectedPrimarySub = priSub,
             selectedSecondarySub = secSub,
@@ -205,6 +218,11 @@ class PlayerViewModel @Inject constructor(
                     bundle.sources.firstOrNull { it.label == name }
                 } ?: bundle.defaultSource
 
+                if (preferredSrc?.kind == SourceKind.EMBED_WEB) {
+                    startEmbedSession(resumeMs)
+                } else {
+                    clearEmbedSession()
+                }
                 activeSourceState.value = preferredSrc
                 resolvingState.value = false
 
@@ -246,12 +264,27 @@ class PlayerViewModel @Inject constructor(
     }
 
     private fun applySourceSelection(source: ResolvedPlayableSource, preferredLabel: String) {
-        val resumePos = playerController.state.value.positionMs
-        activeSourceState.value = source
+        val previous = activeSourceState.value
+        val wasEmbed = previous?.kind == SourceKind.EMBED_WEB
+        val resumePos = currentPlaybackPositionMs()
+
+        if (wasEmbed) {
+            saveEmbedProgressIfAvailable()
+        } else {
+            val nativeState = playerController.state.value
+            if (nativeState.durationMs > 0L) {
+                saveProgress(resumePos, nativeState.durationMs, recordHistory = false)
+            }
+        }
+
         if (source.kind == SourceKind.EMBED_WEB) {
+            startEmbedSession(resumePos)
+            activeSourceState.value = source
             playerController.clearMediaSession()
             playerController.pause()
         } else {
+            clearEmbedSession()
+            activeSourceState.value = source
             viewModelScope.launch {
                 val settings = prefs.settings.first()
                 playerController.playSource(
@@ -264,6 +297,62 @@ class PlayerViewModel @Inject constructor(
             }
         }
         saveShowPref { it.copy(preferredServerName = preferredLabel) }
+    }
+
+    fun onEmbedProgress(sourceId: String, positionMs: Long, durationMs: Long) {
+        val active = activeSourceState.value ?: return
+        if (active.kind != SourceKind.EMBED_WEB || active.id != sourceId) return
+
+        val safePos = positionMs.coerceAtLeast(0L)
+        val safeDur = durationMs.coerceAtLeast(0L)
+        // With ?startAt=... the embedded player may report 0 once before the
+        // seek target is applied; keep the requested start position until real
+        // progress arrives.
+        if (!embedProgressConfirmed) {
+            if (safePos <= 0L) return
+            embedProgressConfirmed = true
+        }
+
+        embedPositionMs = if (safeDur > 0L) safePos.coerceAtMost(safeDur) else safePos
+        if (safeDur > 0L) embedDurationMs = safeDur
+
+        val now = System.currentTimeMillis()
+        if (embedDurationMs > 0L && now - lastEmbedProgressSaveAtMs >= 5_000L) {
+            lastEmbedProgressSaveAtMs = now
+            saveProgress(embedPositionMs, embedDurationMs, recordHistory = false)
+        }
+    }
+
+    private fun currentPlaybackPositionMs(): Long {
+        return if (activeSourceState.value?.kind == SourceKind.EMBED_WEB) {
+            embedPositionMs
+        } else {
+            playerController.state.value.positionMs
+        }
+    }
+
+    private fun startEmbedSession(startPositionMs: Long) {
+        embedStartPositionMs = startPositionMs.coerceAtLeast(0L)
+        embedPositionMs = embedStartPositionMs
+        embedDurationMs = 0L
+        embedProgressConfirmed = embedStartPositionMs <= 2_000L
+        lastEmbedProgressSaveAtMs = 0L
+        embedStartPositionState.value = embedStartPositionMs
+    }
+
+    private fun clearEmbedSession() {
+        embedStartPositionMs = 0L
+        embedPositionMs = 0L
+        embedDurationMs = 0L
+        embedProgressConfirmed = true
+        lastEmbedProgressSaveAtMs = 0L
+        embedStartPositionState.value = 0L
+    }
+
+    private fun saveEmbedProgressIfAvailable() {
+        if (embedDurationMs > 0L) {
+            saveProgress(embedPositionMs, embedDurationMs, recordHistory = false)
+        }
     }
 
     fun promoteSniffedStream(url: String, referer: String? = null, isHls: Boolean = true) {
@@ -342,7 +431,7 @@ class PlayerViewModel @Inject constructor(
     }
 
     fun addBookmarkHere() {
-        val pos = playerController.state.value.positionMs
+        val pos = currentPlaybackPositionMs()
         val s = seasonState.value
         val e = episodeState.value
         val epKey = if (s != null && e != null) "s${s}e${e}" else "m"
@@ -363,9 +452,15 @@ class PlayerViewModel @Inject constructor(
     }
 
     fun persistProgressOnExit() {
-        val state = playerController.state.value
-        if (state.durationMs > 0L) {
-            saveProgress(state.positionMs, state.durationMs, recordHistory = true)
+        if (activeSourceState.value?.kind == SourceKind.EMBED_WEB) {
+            if (embedDurationMs > 0L) {
+                saveProgress(embedPositionMs, embedDurationMs, recordHistory = true)
+            }
+        } else {
+            val state = playerController.state.value
+            if (state.durationMs > 0L) {
+                saveProgress(state.positionMs, state.durationMs, recordHistory = true)
+            }
         }
     }
 

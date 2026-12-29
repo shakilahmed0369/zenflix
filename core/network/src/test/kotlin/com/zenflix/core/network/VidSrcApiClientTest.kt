@@ -114,6 +114,27 @@ class VidSrcApiClientTest {
     }
 
     @Test
+    fun `withStartAt appends or replaces startAt seconds while preserving other params`() {
+        assertEquals(
+            "https://vidsrc.sh/embed/movie/tt1300854?ds_lang=en&startAt=120",
+            VidSrcApiClient.withStartAt(
+                "https://vidsrc.sh/embed/movie/tt1300854?ds_lang=en",
+                120_400L
+            )
+        )
+        assertEquals(
+            "https://vidsrc.sh/embed/tv/tt0944947/1/2?autonext=1&startAt=754",
+            VidSrcApiClient.withStartAt(
+                "https://vidsrc.sh/embed/tv/tt0944947/1/2?startAt=10&autonext=1",
+                754_200L
+            )
+        )
+        val unchanged = "https://vidsrc.sh/embed/movie/tt1300854"
+        assertEquals(unchanged, VidSrcApiClient.withStartAt(unchanged, 0L))
+        assertEquals(unchanged, VidSrcApiClient.withStartAt(unchanged, 400L))
+    }
+
+    @Test
     fun `playback request context appends token only for session host`() {
         PlaybackRequestContext.activate(
             url = "https://stream.example/plac/abc/master.m3u8?token=xyz",
