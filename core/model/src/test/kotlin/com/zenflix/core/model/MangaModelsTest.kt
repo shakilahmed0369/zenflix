@@ -11,20 +11,21 @@ class MangaModelsTest {
     @Test
     fun catalogContainsExpectedProvidersInPriorityOrder() {
         assertEquals(
-            listOf("mangadex", "asurascans", "weebcentral", "mangapill", "mangaread"),
+            listOf("mangadex", "comix", "asurascans", "weebcentral", "mangapill", "mangaread"),
             MangaProviderCatalog.all.map { it.id }
         )
-        assertEquals(5, MangaProviderCatalog.all.map { it.id }.distinct().size)
+        assertEquals(6, MangaProviderCatalog.all.map { it.id }.distinct().size)
         assertEquals(MangaSourceKind.API, MangaProviderCatalog.find("mangadex")?.kind)
+        assertEquals(MangaSourceKind.API, MangaProviderCatalog.find("comix")?.kind)
         assertEquals("MangaPill", MangaProviderCatalog.labelOf("mangapill"))
         assertEquals("Custom source", MangaProviderCatalog.labelOf("custom source"))
     }
 
     @Test
     fun eligibleProvidersRespectDisabledIdsCaseInsensitively() {
-        assertEquals(5, MangaProviderCatalog.eligibleProviders(emptySet(), false).size)
+        assertEquals(6, MangaProviderCatalog.eligibleProviders(emptySet(), false).size)
         val filtered = MangaProviderCatalog.eligibleProviders(setOf("ASURASCANS", "mangaread"), false)
-        assertEquals(listOf("mangadex", "weebcentral", "mangapill"), filtered.map { it.id })
+        assertEquals(listOf("mangadex", "comix", "weebcentral", "mangapill"), filtered.map { it.id })
         assertFalse(filtered.any { it.adultOnly })
         assertTrue(MangaProviderCatalog.selectableProviders(false).none { it.adultOnly })
     }

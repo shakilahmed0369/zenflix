@@ -10,6 +10,7 @@ import javax.inject.Singleton
 @Singleton
 class MangaProviderRegistry @Inject constructor(
     mangaDex: MangaDexProvider,
+    comix: ComixProvider,
     asuraScans: AsuraScansProvider,
     weebCentral: WeebCentralProvider,
     mangaPill: MangaPillProvider,
@@ -17,6 +18,7 @@ class MangaProviderRegistry @Inject constructor(
 ) {
     private val providers: Map<String, MangaSourceProvider> = listOf(
         mangaDex,
+        comix,
         asuraScans,
         weebCentral,
         mangaPill,

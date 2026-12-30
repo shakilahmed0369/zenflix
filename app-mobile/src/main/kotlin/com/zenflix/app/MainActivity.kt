@@ -225,6 +225,15 @@ class MainActivity : ComponentActivity() {
                                         vm = libraryVm,
                                         onOpenTitle = { id -> navController.navigate("detail/$id") },
                                         onPlayOffline = { id -> navController.navigate("player/$id/0/0") },
+                                        onOpenManga = { card ->
+                                            navController.navigate("manga/${MangaKeyCodec.encode(card.key)}")
+                                        },
+                                        onOpenMangaReader = { progress ->
+                                            navController.navigate(
+                                                "manga/read/${MangaKeyCodec.encode(progress.mangaKey)}/" +
+                                                    MangaKeyCodec.encode(progress.chapterId)
+                                            )
+                                        },
                                         updateState = updateState,
                                         onOpenUpdate = updateVm::openAvailableUpdateDialog
                                     )

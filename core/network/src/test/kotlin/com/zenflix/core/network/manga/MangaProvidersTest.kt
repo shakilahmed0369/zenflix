@@ -5,9 +5,13 @@ import com.zenflix.core.model.MangaChapter
 import com.zenflix.core.model.MangaFormat
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okio.Buffer
+import java.io.ByteArrayOutputStream
+import java.util.zip.Deflater
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -889,6 +893,317 @@ class MangaProvidersTest {
         assertEquals("https://www.mangaread.org/uploads/2.jpg", pages.pages[1].url)
         assertEquals(baseUrl() + "/", pages.pages[0].headers["Referer"])
         assertEquals("/manga/solo-leveling-ragnarok/chapter-78/", server.takeRequest().path)
+    }
+
+    // endregion
+
+    // region Comix
+
+    private fun encryptComixV3(
+        jsonBody: String,
+        mask: ByteArray,
+        start: Int = 1029
+    ): ByteArray {
+        val raw = jsonBody.toByteArray(Charsets.UTF_8)
+        val deflater = Deflater(Deflater.DEFAULT_COMPRESSION, true)
+        val deflated = ByteArrayOutputStream().use { out ->
+            deflater.setInput(raw)
+            deflater.finish()
+            val buf = ByteArray(1024)
+            while (!deflater.finished()) {
+                val n = deflater.deflate(buf)
+                if (n > 0) out.write(buf, 0, n)
+            }
+            deflater.end()
+            out.toByteArray()
+        }
+        val rot = start % 1024
+        return ByteArray(deflated.size + 2).apply {
+            this[0] = ((start ushr 8) and 0xFF).toByte()
+            this[1] = (start and 0xFF).toByte()
+            for (i in deflated.indices) {
+                this[2 + i] = (deflated[i].toInt() xor mask[(rot + i) % 1024].toInt()).toByte()
+            }
+        }
+    }
+
+    private fun enqueueComixEncrypted(jsonBody: String, mask: ByteArray, start: Int = 1029) {
+        val payload = encryptComixV3(jsonBody, mask, start)
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setHeader("Content-Type", "application/octet-stream")
+                .setHeader("x-enc", "3")
+                .setBody(Buffer().write(payload))
+        )
+    }
+
+    @Test
+    fun comixSiteKeySignsCanonicalUrlsAndDecryptsV3Payloads() {
+        val key = ComixSiteKey.BUILTIN
+        assertEquals("byd", key.id)
+        assertEquals(
+            "byd~cR7I3m5g4Dq66z_B",
+            key.sign(
+                "https://comix.li/api/v1/manga?order[score]=desc&page=1&limit=28&content_rating[]=safe&content_rating[]=suggestive".toHttpUrl()
+            )
+        )
+        assertEquals(
+            "byd~nXBugLKKeefBjWR8",
+            key.sign(
+                "https://comix.li/api/v1/manga?keyword=solo%20leveling&page=1&limit=28&content_rating[]=safe&content_rating[]=suggestive".toHttpUrl()
+            )
+        )
+        assertEquals(
+            "byd~Lc7ZYooDJzrWKswM",
+            key.sign("https://comix.li/api/v1/manga/0j5d".toHttpUrl())
+        )
+        assertEquals(
+            "byd~Rt0CV2urEAhWvimO",
+            key.sign("https://comix.li/api/v1/manga/0j5d/recommended".toHttpUrl())
+        )
+
+        val mask = ByteArray(1024) { ((it * 37 + 13) and 0xFF).toByte() }
+        val material = ByteArray(ComixSiteKey.MATERIAL_SIZE)
+        mask.copyInto(material, destinationOffset = 64)
+        val parsed = ComixSiteKey.parseCaptured(
+            buildString {
+                append("tst")
+                material.forEach { b -> append(',').append(b.toInt() and 0xFF) }
+            }
+        )
+        assertNotNull(parsed)
+        val expected = """{"status":"ok","result":{"value":42}}"""
+        assertEquals(expected, parsed!!.decrypt(encryptComixV3(expected, mask, start = 1537)))
+    }
+
+    @Test
+    fun comixPopularLatestSearchSignRequestsAndFilterAdultContent() = runTest {
+        val provider = ComixProvider(client, json)
+        provider.baseUrl = baseUrl()
+
+        val listJson = """
+            {
+              "status": "ok",
+              "result": {
+                "items": [
+                  {
+                    "hid": "0j5d",
+                    "title": "Star-Embracing Swordmaster",
+                    "type": "manhwa",
+                    "status": "releasing",
+                    "originalLanguage": "ko",
+                    "poster": { "large": "/images/covers/star.jpg" },
+                    "latestChapter": 151.5,
+                    "year": 2023,
+                    "ratedAvg": 9.6,
+                    "contentRating": "safe",
+                    "genres": [{ "id": 6, "title": "Action" }]
+                  }
+                ]
+              }
+            }
+        """.trimIndent()
+
+        enqueueJson(listJson)
+        val popular = provider.popular(page = 0, allowAdult = false)
+        assertEquals(1, popular.size)
+        assertEquals("0j5d", popular.first().sourceId)
+        assertEquals("Star-Embracing Swordmaster", popular.first().title)
+        assertEquals("${baseUrl()}/images/covers/star.jpg", popular.first().coverUrl)
+        assertEquals(MangaFormat.MANHWA, popular.first().format)
+        assertEquals("Ch. 151.5", popular.first().latestChapter)
+        assertEquals("ongoing", popular.first().status)
+        assertTrue(popular.first().coverHeaders.isEmpty())
+
+        val popReq = server.takeRequest()
+        val popUrl = popReq.requestUrl!!
+        assertEquals("/api/v1/manga", popUrl.encodedPath)
+        assertEquals("1", popUrl.queryParameter("page"))
+        assertEquals("desc", popUrl.queryParameter("order[score]"))
+        assertEquals(listOf("safe", "suggestive"), popUrl.queryParameterValues("content_rating[]"))
+        assertTrue(popUrl.queryParameter("_")?.startsWith("byd~") == true)
+        assertEquals("XMLHttpRequest", popReq.getHeader("X-Requested-With"))
+
+        enqueueJson(listJson)
+        provider.latest(page = 1, allowAdult = true)
+        val latestUrl = server.takeRequest().requestUrl!!
+        assertEquals("2", latestUrl.queryParameter("page"))
+        assertEquals("desc", latestUrl.queryParameter("order[chapter_updated_at]"))
+        assertEquals(
+            listOf("safe", "suggestive", "erotica", "pornographic"),
+            latestUrl.queryParameterValues("content_rating[]")
+        )
+
+        enqueueJson(listJson)
+        val searched = provider.search("solo leveling", page = 0, allowAdult = false)
+        assertEquals(1, searched.size)
+        val searchUrl = server.takeRequest().requestUrl!!
+        assertEquals("solo leveling", searchUrl.queryParameter("keyword"))
+        assertEquals("desc", searchUrl.queryParameter("order[relevance]"))
+    }
+
+    @Test
+    fun comixDetailDeduplicatesChaptersSupportsLanguagesAndDecryptsPages() = runTest {
+        val provider = ComixProvider(client, json)
+        provider.baseUrl = baseUrl()
+
+        val mask = ByteArray(1024) { ((it * 29 + 7) and 0xFF).toByte() }
+        val material = ByteArray(ComixSiteKey.MATERIAL_SIZE)
+        mask.copyInto(material, destinationOffset = 64)
+        val capturedPayload = buildString {
+            append("tst")
+            material.forEach { b -> append(',').append(b.toInt() and 0xFF) }
+        }
+        val testKey = ComixSiteKey.parseCaptured(capturedPayload)!!
+        val field = ComixProvider::class.java.getDeclaredField("activeKey")
+        field.isAccessible = true
+        field.set(provider, testKey)
+
+        val detailJson = """
+            {
+              "status": "ok",
+              "result": {
+                "hid": "0j5d",
+                "title": "Star-Embracing Swordmaster",
+                "type": "manhwa",
+                "status": "releasing",
+                "originalLanguage": "ko",
+                "poster": { "large": "/images/covers/star.jpg" },
+                "year": 2023,
+                "ratedAvg": 9.6,
+                "synopsis": "Streetwise orphan Vlad picks up a sentient sword.",
+                "authors": [{ "title": "Hong Dae Eui" }],
+                "artists": [{ "title": "Juno" }],
+                "genres": [{ "title": "Action" }, { "title": "Fantasy" }]
+              }
+            }
+        """.trimIndent()
+        val chaptersPage1 = """
+            {
+              "status": "ok",
+              "result": {
+                "items": [
+                  {
+                    "id": 1001,
+                    "number": 10,
+                    "volume": 0,
+                    "name": "Unofficial Fan",
+                    "language": "en",
+                    "isOfficial": false,
+                    "votes": 99,
+                    "groupId": 200,
+                    "group": { "name": "FanGroup" },
+                    "createdAtFormatted": "15h ago"
+                  },
+                  {
+                    "id": 1002,
+                    "number": 10,
+                    "volume": 1,
+                    "name": "Official Release",
+                    "language": "en",
+                    "isOfficial": true,
+                    "votes": 5,
+                    "groupId": 1,
+                    "group": { "name": "WebToon" },
+                    "createdAtFormatted": "12h ago"
+                  },
+                  {
+                    "id": 1003,
+                    "number": 10,
+                    "language": "es",
+                    "isOfficial": false,
+                    "votes": 12,
+                    "group": { "name": "FansES" },
+                    "createdAtFormatted": "1d ago"
+                  }
+                ],
+                "meta": { "page": 1, "lastPage": 2 }
+              }
+            }
+        """.trimIndent()
+        val chaptersPage2 = """
+            {
+              "status": "ok",
+              "result": {
+                "items": [
+                  {
+                    "id": 1004,
+                    "number": 1,
+                    "language": "en",
+                    "isOfficial": false,
+                    "votes": 20,
+                    "groupId": 10702,
+                    "group": { "name": "OfficialGroup" },
+                    "createdAtFormatted": "3mos ago"
+                  }
+                ],
+                "meta": { "page": 2, "lastPage": 2 }
+              }
+            }
+        """.trimIndent()
+
+        enqueueComixEncrypted(detailJson, mask)
+        enqueueComixEncrypted(chaptersPage1, mask)
+        enqueueComixEncrypted(chaptersPage2, mask)
+
+        val enDetail = provider.getDetail(
+            MangaCard(providerId = "comix", sourceId = "0j5d", title = ""),
+            allowAdult = false,
+            preferredLanguage = "en",
+            fallbackIfEmpty = true
+        )
+        assertEquals("Hong Dae Eui", enDetail.author)
+        assertEquals("Juno", enDetail.artist)
+        assertEquals(listOf("en", "es"), enDetail.availableLanguages)
+        assertEquals(listOf("1004", "1002"), enDetail.chapters.map { it.sourceId })
+        assertEquals("Vol. 1 · Chapter 10 · Official Release", enDetail.chapters[1].title)
+        assertEquals("WebToon", enDetail.chapters[1].scanlationGroup)
+        assertNotNull(enDetail.chapters[0].publishedAt)
+        server.takeRequest()
+        server.takeRequest()
+        server.takeRequest()
+
+        enqueueComixEncrypted(detailJson, mask)
+        enqueueComixEncrypted(chaptersPage1, mask)
+        enqueueComixEncrypted(chaptersPage2, mask)
+        val esDetail = provider.getDetail(
+            MangaCard(providerId = "comix", sourceId = "0j5d", title = ""),
+            allowAdult = false,
+            preferredLanguage = "es",
+            fallbackIfEmpty = false
+        )
+        assertEquals(listOf("1003"), esDetail.chapters.map { it.sourceId })
+        server.takeRequest()
+        server.takeRequest()
+        server.takeRequest()
+
+        val pagesJson = """
+            {
+              "status": "ok",
+              "result": {
+                "pages": {
+                  "alt": ["coolmind88.site"],
+                  "alt2": "kkplayer.wtf",
+                  "alt_node": "1xx",
+                  "items": [
+                    { "width": 1200, "height": 2400, "url": "https://rxn.cdn.example/hi/1.jpg" },
+                    { "width": 1200, "height": 2400, "url": "https://rxn.cdn.example/hi/2.jpg" }
+                  ]
+                }
+              }
+            }
+        """.trimIndent()
+        enqueueComixEncrypted(pagesJson, mask)
+        val pages = provider.getPages(enDetail.chapters[1])
+        assertEquals(2, pages.pages.size)
+        assertEquals("https://rxn.cdn.example/hi/1.jpg", pages.pages[0].url)
+        assertEquals(1200, pages.pages[0].width)
+        assertEquals(2400, pages.pages[0].height)
+        assertTrue(pages.pages[0].fallbackUrls.contains("https://rxn.coolmind88.site/hi/1.jpg?r=1"))
+        assertTrue(pages.pages[0].fallbackUrls.contains("https://1xx.kkplayer.wtf/hi/1.jpg?r=5"))
+        val pagesReq = server.takeRequest()
+        assertEquals("/api/v1/chapters/1002", pagesReq.requestUrl?.encodedPath)
     }
 
     // endregion

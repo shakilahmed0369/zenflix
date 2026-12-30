@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.zenflix.core.data.CatalogRepository
 import com.zenflix.core.data.DownloadRepository
+import com.zenflix.core.data.MangaRepository
 import com.zenflix.core.data.ProfileRepository
 import com.zenflix.core.data.UserDataRepository
 import com.zenflix.core.data.WatchHistoryEntry
@@ -15,11 +16,15 @@ import com.zenflix.core.model.FranchiseSummary
 import com.zenflix.core.model.LibraryEntry
 import com.zenflix.core.model.LibraryFolder
 import com.zenflix.core.model.LiteGraphicsMode
+import com.zenflix.core.model.MangaCard
+import com.zenflix.core.model.MangaProgress
+import com.zenflix.core.model.MangaSavedItem
 import com.zenflix.core.model.PlayerSettingsPrefs
 import com.zenflix.core.model.ScheduleEntry
 import com.zenflix.core.model.TitleCard
 import com.zenflix.core.model.TitleReviewRating
 import com.zenflix.core.model.UserProfile
+import com.zenflix.core.model.WatchProgress
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,10 +42,13 @@ data class LibraryUiState(
     val profiles: List<UserProfile> = emptyList(),
     val activeProfile: UserProfile = UserProfile("main", "Me", 357),
     val libraryItems: List<LibraryEntry> = emptyList(),
+    val continueWatching: List<WatchProgress> = emptyList(),
     val customLists: List<CustomList> = emptyList(),
     val history: List<WatchHistoryEntry> = emptyList(),
     val ratings: List<TitleReviewRating> = emptyList(),
     val downloads: List<DownloadItem> = emptyList(),
+    val mangaProgress: List<MangaProgress> = emptyList(),
+    val savedManga: List<MangaSavedItem> = emptyList(),
     val settings: PlayerSettingsPrefs = PlayerSettingsPrefs(),
     val statusMessage: String? = null
 )
@@ -50,6 +58,7 @@ class LibraryViewModel @Inject constructor(
     private val profileRepo: ProfileRepository,
     private val userDataRepo: UserDataRepository,
     private val downloadRepo: DownloadRepository,
+    private val mangaRepo: MangaRepository,
     private val prefs: ZenflixPrefs
 ) : ViewModel() {
 
@@ -57,13 +66,29 @@ class LibraryViewModel @Inject constructor(
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private val profileDataFlow = profileRepo.activeProfile.flatMapLatest { profile ->
-        combine(
+        val videoFlow = combine(
             userDataRepo.observeLibrary(profile.id),
+            userDataRepo.observeContinueWatching(profile.id),
             userDataRepo.observeCustomLists(profile.id),
             userDataRepo.observeHistory(profile.id),
             userDataRepo.observeAllRatings(profile.id)
-        ) { lib, lists, hist, ratings ->
-            ProfileDataTuple(lib, lists, hist, ratings)
+        ) { lib, cw, lists, hist, ratings ->
+            VideoDataTuple(lib, cw, lists, hist, ratings)
+        }
+        combine(
+            videoFlow,
+            mangaRepo.observeProgress(profile.id),
+            mangaRepo.observeSaved(profile.id)
+        ) { video, mangaProg, mangaSaved ->
+            ProfileDataTuple(
+                library = video.library,
+                continueWatching = video.continueWatching,
+                lists = video.lists,
+                history = video.history,
+                ratings = video.ratings,
+                mangaProgress = mangaProg,
+                savedManga = mangaSaved
+            )
         }
     }
 
@@ -88,10 +113,13 @@ class LibraryViewModel @Inject constructor(
             profiles = profiles,
             activeProfile = active,
             libraryItems = tuple.library,
+            continueWatching = tuple.continueWatching,
             customLists = tuple.lists,
             history = tuple.history,
             ratings = tuple.ratings,
             downloads = downloads,
+            mangaProgress = tuple.mangaProgress,
+            savedManga = tuple.savedManga,
             settings = settings,
             statusMessage = msg
         )
@@ -156,6 +184,28 @@ class LibraryViewModel @Inject constructor(
         }
     }
 
+    fun removeMangaProgress(mangaKey: String) {
+        viewModelScope.launch {
+            val p = profileRepo.getActiveProfileSnapshot()
+            mangaRepo.clearProgress(p.id, mangaKey)
+        }
+    }
+
+    fun clearMangaHistory() {
+        viewModelScope.launch {
+            val p = profileRepo.getActiveProfileSnapshot()
+            mangaRepo.clearAllProgress(p.id)
+            messageState.value = "Comic reading history cleared"
+        }
+    }
+
+    fun removeSavedManga(mangaKey: String) {
+        viewModelScope.launch {
+            val p = profileRepo.getActiveProfileSnapshot()
+            mangaRepo.removeSaved(p.id, mangaKey)
+        }
+    }
+
     fun deleteDownload(downloadId: String) {
         viewModelScope.launch {
             downloadRepo.cancelOrDelete(downloadId)
@@ -186,11 +236,22 @@ class LibraryViewModel @Inject constructor(
         messageState.value = null
     }
 
-    private data class ProfileDataTuple(
+    private data class VideoDataTuple(
         val library: List<LibraryEntry>,
+        val continueWatching: List<WatchProgress>,
         val lists: List<CustomList>,
         val history: List<WatchHistoryEntry>,
         val ratings: List<TitleReviewRating>
+    )
+
+    private data class ProfileDataTuple(
+        val library: List<LibraryEntry>,
+        val continueWatching: List<WatchProgress>,
+        val lists: List<CustomList>,
+        val history: List<WatchHistoryEntry>,
+        val ratings: List<TitleReviewRating>,
+        val mangaProgress: List<MangaProgress>,
+        val savedManga: List<MangaSavedItem>
     )
 }
 

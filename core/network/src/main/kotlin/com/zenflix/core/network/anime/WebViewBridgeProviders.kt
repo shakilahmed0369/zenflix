@@ -279,6 +279,50 @@ class HiddenWebViewCoordinator @Inject constructor(
             }.sortedByDescending { it.second ?: 0 }
         }
 
+    suspend fun extractComixKey(
+        baseUrl: String,
+        secureSource: String,
+        timeoutMs: Long = 20_000L
+    ): String? = mutex.withLock {
+        val wv = runCatching { ensureView() }.getOrNull() ?: return@withLock null
+        val recordHolders = """
+            const keyHolders = new Set();
+            Object.defineProperty = new Proxy(Object.defineProperty, {
+                apply(define, self, args) {
+                    const holder = Reflect.apply(define, self, args);
+                    keyHolders.add(holder);
+                    return holder;
+                }
+            });
+        """.trimIndent()
+        val findKeyJs = """
+            (() => {
+                if (typeof keyHolders === 'undefined') return '';
+                for (const holder of keyHolders) {
+                    for (const name of Object.getOwnPropertyNames(holder)) {
+                        try {
+                            const value = holder[name];
+                            if (!value || typeof value !== 'object' || typeof value.kid !== 'string' || typeof value.material !== 'function') continue;
+                            const material = value.material();
+                            if (material && material.length === 1088) return [value.kid, ...material].join(',');
+                        } catch (e) {
+                            continue;
+                        }
+                    }
+                }
+                return '';
+            })()
+        """.trimIndent()
+        val html = "<script>$recordHolders</script><script type=\"module\">$secureSource</script>"
+        withContext(Dispatchers.Main.immediate) {
+            installSafeClient(wv, object : WebViewClient() {})
+            wv.loadDataWithBaseURL(baseUrl, html, "text/html", "UTF-8", null)
+        }
+        val captured = pollJs(wv, findKeyJs, timeoutMs)
+        withContext(Dispatchers.Main.immediate) { wv.loadUrl("about:blank") }
+        captured
+    }
+
     private suspend fun ensureOriginReady(wv: WebView, origin: String, timeoutMs: Long): Boolean {
         val currentHost = withContext(Dispatchers.Main.immediate) {
             runCatching { URI(wv.url.orEmpty()).host.orEmpty() }.getOrDefault("")

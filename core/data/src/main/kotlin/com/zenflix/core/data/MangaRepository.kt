@@ -174,6 +174,10 @@ class MangaRepository @Inject constructor(
         mangaDao.deleteProgress(profileId, mangaKey)
     }
 
+    suspend fun clearAllProgress(profileId: String) {
+        mangaDao.clearProgress(profileId)
+    }
+
     suspend fun toggleSaved(profileId: String, manga: MangaCard): Boolean {
         val existing = mangaDao.getSavedItem(profileId, manga.key)
         return if (existing != null) {

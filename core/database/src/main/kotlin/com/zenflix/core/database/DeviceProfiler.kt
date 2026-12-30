@@ -30,4 +30,7 @@ class DeviceProfiler @Inject constructor(
     }
 
     fun recommendedCoilMemoryPercent(): Double = if (isLowRamDevice) 0.12 else 0.20
+
+    fun recommendedCoilDiskCacheBytes(): Long =
+        if (isLowRamDevice) 64L * 1024L * 1024L else 256L * 1024L * 1024L
 }

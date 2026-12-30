@@ -65,10 +65,13 @@ import com.zenflix.core.model.AnimeProviderCatalog
 import com.zenflix.core.model.DownloadStatus
 import com.zenflix.core.model.LibraryFolder
 import com.zenflix.core.model.LiteGraphicsMode
+import com.zenflix.core.model.MangaCard
 import com.zenflix.core.model.MangaLanguageCatalog
+import com.zenflix.core.model.MangaProgress
 import com.zenflix.core.model.UserProfile
 import com.zenflix.core.network.ImageUrlResolver
 import com.zenflix.core.ui.components.BadgePill
+import com.zenflix.core.ui.components.ContinueWatchingCard
 import com.zenflix.core.ui.components.ListRowsSkeleton
 import com.zenflix.core.ui.components.PosterCard
 import com.zenflix.core.ui.components.ZenflixFilterPill
@@ -87,17 +90,22 @@ import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.roundToInt
 
 @Composable
 fun MobileLibraryScreen(
     vm: LibraryViewModel,
     onOpenTitle: (String) -> Unit,
     onPlayOffline: (String) -> Unit,
+    onOpenManga: (MangaCard) -> Unit = {},
+    onOpenMangaReader: (MangaProgress) -> Unit = {},
     updateState: AppUpdateUiState = AppUpdateUiState(),
     onOpenUpdate: () -> Unit = {}
 ) {
     val state by vm.uiState.collectAsStateWithLifecycle()
-    var selectedTab by remember { mutableIntStateOf(0) }
+    var mediaTypeTab by remember { mutableIntStateOf(0) } // 0 = Videos, 1 = Comics
+    var videoSubTab by remember { mutableIntStateOf(0) } // 0 = Watching, 1 = Saved, 2 = Lists, 3 = History, 4 = Downloads
+    var comicSubTab by remember { mutableIntStateOf(0) } // 0 = Reading, 1 = Saved, 2 = History
     var selectedFolder by remember { mutableStateOf<LibraryFolder?>(null) }
     var showCreateListDialog by remember { mutableStateOf(false) }
 
@@ -117,172 +125,462 @@ fun MobileLibraryScreen(
         )
 
         ZenflixSegmentedTabs(
-            tabs = listOf("Saved", "Lists", "History", "Downloads"),
-            selectedIndex = selectedTab,
-            onSelect = { selectedTab = it },
-            scrollable = true,
+            tabs = listOf("Videos", "Comics"),
+            selectedIndex = mediaTypeTab,
+            onSelect = { mediaTypeTab = it },
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
         )
 
-        when (selectedTab) {
-            0 -> {
-                // Library Folders
-                LazyRow(
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    item {
-                        ZenflixFilterPill(
-                            label = "All (${state.libraryItems.size})",
-                            selected = selectedFolder == null,
-                            onClick = { selectedFolder = null }
-                        )
-                    }
-                    items(LibraryFolder.entries) { f ->
-                        val cnt = state.libraryItems.count { it.folder == f }
-                        ZenflixFilterPill(
-                            label = "${f.label} ($cnt)",
-                            selected = selectedFolder == f,
-                            onClick = { selectedFolder = f }
-                        )
-                    }
-                }
-
-                val filtered = state.libraryItems.filter { selectedFolder == null || it.folder == selectedFolder }
-                if (filtered.isEmpty()) {
-                    Box(Modifier.fillMaxSize().padding(bottom = bottomClearance), contentAlignment = Alignment.Center) {
-                        Text("No titles saved here yet.", color = ZenflixColors.OnSurfaceMuted)
-                    }
-                } else {
-                    LazyVerticalGrid(
-                        columns = GridCells.Adaptive(112.dp),
-                        contentPadding = PaddingValues(start = 16.dp, top = 4.dp, end = 16.dp, bottom = bottomClearance + 20.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        items(filtered, key = { it.titleId }) { entry ->
-                            entry.titleSnapshot?.let { card ->
-                                PosterCard(card = card, onClick = { onOpenTitle(card.id) }, widthDp = 120)
-                            }
-                        }
-                    }
+        if (mediaTypeTab == 0) {
+            val videoSubTabs = listOf(
+                "Watching (${state.continueWatching.size})",
+                "Saved (${state.libraryItems.size})",
+                "Lists (${state.customLists.size})",
+                "History (${state.history.size})",
+                "Downloads (${state.downloads.size})"
+            )
+            LazyRow(
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(videoSubTabs.indices.toList()) { idx ->
+                    ZenflixFilterPill(
+                        label = videoSubTabs[idx],
+                        selected = videoSubTab == idx,
+                        onClick = { videoSubTab = idx }
+                    )
                 }
             }
 
-            1 -> {
-                // Custom Lists
-                Column(Modifier.fillMaxSize().padding(16.dp)) {
-                    Button(onClick = { showCreateListDialog = true }, modifier = Modifier.fillMaxWidth()) {
-                        Icon(ZenflixIcons.Add, contentDescription = null)
-                        Spacer(Modifier.width(6.dp))
-                        Text("Create Custom List")
+            when (videoSubTab) {
+                0 -> {
+                    val watchingSaved = remember(state.libraryItems) {
+                        state.libraryItems.filter { it.folder == LibraryFolder.WATCHING }
                     }
-                    Spacer(Modifier.height(12.dp))
-                    LazyColumn(
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                        contentPadding = PaddingValues(bottom = bottomClearance + 16.dp)
-                    ) {
-                        items(state.customLists, key = { it.id }) { list ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(ZenflixColors.Surface)
-                                    .padding(14.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column {
-                                    Text(list.name, color = Color.White, fontWeight = FontWeight.SemiBold)
-                                    Text("${list.itemIds.size} titles", color = ZenflixColors.OnSurfaceMuted, fontSize = 12.sp)
-                                }
-                                IconButton(onClick = { vm.deleteCustomList(list.id) }) {
-                                    Icon(ZenflixIcons.Delete, contentDescription = "Delete", tint = ZenflixColors.OnSurfaceMuted)
-                                }
-                            }
+                    if (state.continueWatching.isEmpty() && watchingSaved.isEmpty()) {
+                        Box(Modifier.fillMaxSize().padding(bottom = bottomClearance), contentAlignment = Alignment.Center) {
+                            Text("No videos in progress yet.", color = ZenflixColors.OnSurfaceMuted)
                         }
-                    }
-                }
-            }
-
-            2 -> {
-                // Watch History
-                Column(Modifier.fillMaxSize().padding(16.dp)) {
-                    if (state.history.isNotEmpty()) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                            TextButton(onClick = vm::clearHistory) { Text("Clear History", color = Color(0xFFFF6B6B)) }
-                        }
-                    }
-                    val fmt = remember { SimpleDateFormat("MMM d, yyyy · HH:mm", Locale.getDefault()) }
-                    LazyColumn(
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                        contentPadding = PaddingValues(bottom = bottomClearance + 16.dp)
-                    ) {
-                        items(state.history, key = { it.id }) { h ->
-                            val card = h.titleSnapshot
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(ZenflixColors.Surface)
-                                    .clickable { onOpenTitle(h.titleId) }
-                                    .padding(12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(card?.title ?: h.titleId, color = Color.White, fontWeight = FontWeight.SemiBold)
-                                    Text(
-                                        "${if (h.episodeKey == "m") "Movie" else h.episodeKey.uppercase()} · ${h.percent}% · ${fmt.format(Date(h.watchedAt))}",
-                                        color = ZenflixColors.OnSurfaceMuted,
-                                        fontSize = 12.sp
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            3 -> {
-                // Offline Downloads
-                LazyColumn(
-                    contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = bottomClearance + 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    items(state.downloads, key = { it.id }) { dl ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(ZenflixColors.Surface)
-                                .clickable(enabled = dl.status == DownloadStatus.COMPLETED) {
-                                    onPlayOffline(dl.titleId)
-                                }
-                                .padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                    } else {
+                        LazyColumn(
+                            contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = bottomClearance + 20.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.fillMaxSize()
                         ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(dl.titleName, color = Color.White, fontWeight = FontWeight.SemiBold)
-                                Text(dl.fileName, color = ZenflixColors.OnSurfaceMuted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Spacer(Modifier.height(6.dp))
-                                if (dl.status == DownloadStatus.DOWNLOADING || dl.status == DownloadStatus.QUEUED) {
-                                    LinearProgressIndicator(
-                                        progress = { dl.progressPercent / 100f },
-                                        modifier = Modifier.fillMaxWidth().height(4.dp)
+                            if (state.continueWatching.isNotEmpty()) {
+                                item(key = "cw_header") {
+                                    Text(
+                                        "Currently Watching",
+                                        color = ZenflixColors.Secondary,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.sp
                                     )
-                                    Text("${dl.progressPercent}% (${dl.downloadedBytes / (1024 * 1024)} MB)", color = ZenflixColors.Secondary, fontSize = 11.sp)
-                                } else {
-                                    Text(dl.status.name, color = if (dl.status == DownloadStatus.COMPLETED) ZenflixColors.Green else Color(0xFFFF6B6B), fontSize = 11.sp)
+                                }
+                                item(key = "cw_row") {
+                                    LazyRow(
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        items(state.continueWatching, key = { "${it.titleId}_${it.episodeKey}" }) { progress ->
+                                            ContinueWatchingCard(
+                                                item = progress,
+                                                onClick = { onOpenTitle(progress.titleId) }
+                                            )
+                                        }
+                                    }
                                 }
                             }
-                            if (dl.status == DownloadStatus.COMPLETED) {
-                                IconButton(onClick = { onPlayOffline(dl.titleId) }) {
-                                    Icon(ZenflixIcons.Play, contentDescription = "Play offline", tint = ZenflixColors.Green)
+                            if (watchingSaved.isNotEmpty()) {
+                                item(key = "watching_saved_header") {
+                                    Text(
+                                        "In Watching Folder (${watchingSaved.size})",
+                                        color = ZenflixColors.Secondary,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.sp,
+                                        modifier = Modifier.padding(top = 6.dp)
+                                    )
+                                }
+                                item(key = "watching_saved_row") {
+                                    LazyRow(
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        items(watchingSaved, key = { it.titleId }) { entry ->
+                                            entry.titleSnapshot?.let { card ->
+                                                PosterCard(card = card, onClick = { onOpenTitle(card.id) }, widthDp = 116)
+                                            }
+                                        }
+                                    }
                                 }
                             }
-                            IconButton(onClick = { vm.deleteDownload(dl.id) }) {
-                                Icon(ZenflixIcons.Delete, contentDescription = "Delete", tint = ZenflixColors.OnSurfaceMuted)
+                        }
+                    }
+                }
+
+                1 -> {
+                    // Saved Library Folders
+                    LazyRow(
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        item {
+                            ZenflixFilterPill(
+                                label = "All (${state.libraryItems.size})",
+                                selected = selectedFolder == null,
+                                onClick = { selectedFolder = null }
+                            )
+                        }
+                        items(LibraryFolder.entries) { f ->
+                            val cnt = state.libraryItems.count { it.folder == f }
+                            ZenflixFilterPill(
+                                label = "${f.label} ($cnt)",
+                                selected = selectedFolder == f,
+                                onClick = { selectedFolder = f }
+                            )
+                        }
+                    }
+
+                    val filtered = state.libraryItems.filter { selectedFolder == null || it.folder == selectedFolder }
+                    if (filtered.isEmpty()) {
+                        Box(Modifier.fillMaxSize().padding(bottom = bottomClearance), contentAlignment = Alignment.Center) {
+                            Text("No titles saved here yet.", color = ZenflixColors.OnSurfaceMuted)
+                        }
+                    } else {
+                        LazyVerticalGrid(
+                            columns = GridCells.Adaptive(112.dp),
+                            contentPadding = PaddingValues(start = 16.dp, top = 4.dp, end = 16.dp, bottom = bottomClearance + 20.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            items(filtered, key = { it.titleId }) { entry ->
+                                entry.titleSnapshot?.let { card ->
+                                    PosterCard(card = card, onClick = { onOpenTitle(card.id) }, widthDp = 120)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                2 -> {
+                    // Custom Lists
+                    Column(Modifier.fillMaxSize().padding(16.dp)) {
+                        Button(onClick = { showCreateListDialog = true }, modifier = Modifier.fillMaxWidth()) {
+                            Icon(ZenflixIcons.Add, contentDescription = null)
+                            Spacer(Modifier.width(6.dp))
+                            Text("Create Custom List")
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        if (state.customLists.isEmpty()) {
+                            Box(Modifier.fillMaxSize().padding(bottom = bottomClearance), contentAlignment = Alignment.Center) {
+                                Text("No custom lists created yet.", color = ZenflixColors.OnSurfaceMuted)
+                            }
+                        } else {
+                            LazyColumn(
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                                contentPadding = PaddingValues(bottom = bottomClearance + 16.dp)
+                            ) {
+                                items(state.customLists, key = { it.id }) { list ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(ZenflixColors.Surface)
+                                            .padding(14.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column {
+                                            Text(list.name, color = Color.White, fontWeight = FontWeight.SemiBold)
+                                            Text("${list.itemIds.size} titles", color = ZenflixColors.OnSurfaceMuted, fontSize = 12.sp)
+                                        }
+                                        IconButton(onClick = { vm.deleteCustomList(list.id) }) {
+                                            Icon(ZenflixIcons.Delete, contentDescription = "Delete", tint = ZenflixColors.OnSurfaceMuted)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                3 -> {
+                    // Video Watch History
+                    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+                        if (state.history.isNotEmpty()) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                TextButton(onClick = vm::clearHistory) { Text("Clear History", color = Color(0xFFFF6B6B)) }
+                            }
+                        }
+                        if (state.history.isEmpty()) {
+                            Box(Modifier.fillMaxSize().padding(bottom = bottomClearance), contentAlignment = Alignment.Center) {
+                                Text("No video watch history yet.", color = ZenflixColors.OnSurfaceMuted)
+                            }
+                        } else {
+                            val fmt = remember { SimpleDateFormat("MMM d, yyyy · HH:mm", Locale.getDefault()) }
+                            LazyColumn(
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                                contentPadding = PaddingValues(top = 6.dp, bottom = bottomClearance + 16.dp)
+                            ) {
+                                items(state.history, key = { it.id }) { h ->
+                                    val card = h.titleSnapshot
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(ZenflixColors.Surface)
+                                            .clickable { onOpenTitle(h.titleId) }
+                                            .padding(12.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text(card?.title ?: h.titleId, color = Color.White, fontWeight = FontWeight.SemiBold)
+                                            Text(
+                                                "${if (h.episodeKey == "m") "Movie" else h.episodeKey.uppercase()} · ${h.percent}% · ${fmt.format(Date(h.watchedAt))}",
+                                                color = ZenflixColors.OnSurfaceMuted,
+                                                fontSize = 12.sp
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                4 -> {
+                    // Offline Downloads
+                    if (state.downloads.isEmpty()) {
+                        Box(Modifier.fillMaxSize().padding(bottom = bottomClearance), contentAlignment = Alignment.Center) {
+                            Text("No offline downloads yet.", color = ZenflixColors.OnSurfaceMuted)
+                        }
+                    } else {
+                        LazyColumn(
+                            contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = bottomClearance + 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            items(state.downloads, key = { it.id }) { dl ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(ZenflixColors.Surface)
+                                        .clickable(enabled = dl.status == DownloadStatus.COMPLETED) {
+                                            onPlayOffline(dl.titleId)
+                                        }
+                                        .padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(dl.titleName, color = Color.White, fontWeight = FontWeight.SemiBold)
+                                        Text(dl.fileName, color = ZenflixColors.OnSurfaceMuted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Spacer(Modifier.height(6.dp))
+                                        if (dl.status == DownloadStatus.DOWNLOADING || dl.status == DownloadStatus.QUEUED) {
+                                            LinearProgressIndicator(
+                                                progress = { dl.progressPercent / 100f },
+                                                modifier = Modifier.fillMaxWidth().height(4.dp)
+                                            )
+                                            Text("${dl.progressPercent}% (${dl.downloadedBytes / (1024 * 1024)} MB)", color = ZenflixColors.Secondary, fontSize = 11.sp)
+                                        } else {
+                                            Text(dl.status.name, color = if (dl.status == DownloadStatus.COMPLETED) ZenflixColors.Green else Color(0xFFFF6B6B), fontSize = 11.sp)
+                                        }
+                                    }
+                                    if (dl.status == DownloadStatus.COMPLETED) {
+                                        IconButton(onClick = { onPlayOffline(dl.titleId) }) {
+                                            Icon(ZenflixIcons.Play, contentDescription = "Play offline", tint = ZenflixColors.Green)
+                                        }
+                                    }
+                                    IconButton(onClick = { vm.deleteDownload(dl.id) }) {
+                                        Icon(ZenflixIcons.Delete, contentDescription = "Delete", tint = ZenflixColors.OnSurfaceMuted)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            val comicSubTabs = listOf(
+                "Reading (${state.mangaProgress.size})",
+                "Saved (${state.savedManga.size})",
+                "History (${state.mangaProgress.size})"
+            )
+            LazyRow(
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(comicSubTabs.indices.toList()) { idx ->
+                    ZenflixFilterPill(
+                        label = comicSubTabs[idx],
+                        selected = comicSubTab == idx,
+                        onClick = { comicSubTab = idx }
+                    )
+                }
+            }
+
+            when (comicSubTab) {
+                0 -> {
+                    // Currently Reading Comics
+                    if (state.mangaProgress.isEmpty()) {
+                        Box(Modifier.fillMaxSize().padding(bottom = bottomClearance), contentAlignment = Alignment.Center) {
+                            Text("No comics in progress yet.", color = ZenflixColors.OnSurfaceMuted)
+                        }
+                    } else {
+                        LazyColumn(
+                            contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = bottomClearance + 20.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            items(state.mangaProgress, key = { "reading_${it.mangaKey}" }) { progress ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(ZenflixColors.Surface)
+                                        .clickable { onOpenMangaReader(progress) }
+                                        .padding(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    MangaCover(
+                                        card = progress.manga,
+                                        modifier = Modifier
+                                            .width(56.dp)
+                                            .height(78.dp)
+                                    )
+                                    Spacer(Modifier.width(12.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            text = progress.manga.title,
+                                            color = Color.White,
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = progress.chapterTitle,
+                                            color = ZenflixColors.OnSurfaceMuted,
+                                            fontSize = 12.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.padding(top = 2.dp)
+                                        )
+                                        Spacer(Modifier.height(8.dp))
+                                        LinearProgressIndicator(
+                                            progress = { progress.progressFraction },
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(4.dp)
+                                                .clip(RoundedCornerShape(2.dp)),
+                                            color = ZenflixColors.Primary,
+                                            trackColor = ZenflixColors.SurfaceElevated
+                                        )
+                                        val pctText = if (progress.pageCount > 0) {
+                                            "${(progress.progressFraction * 100).roundToInt()}% · Pg ${progress.pageIndex + 1}/${progress.pageCount} · ${progress.manga.providerLabel}"
+                                        } else {
+                                            progress.manga.providerLabel
+                                        }
+                                        Text(
+                                            text = pctText,
+                                            color = ZenflixColors.OnSurfaceMuted,
+                                            fontSize = 11.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.padding(top = 4.dp)
+                                        )
+                                    }
+                                    IconButton(onClick = { onOpenManga(progress.manga) }) {
+                                        Icon(ZenflixIcons.BookOpen, contentDescription = "Comic details", tint = ZenflixColors.Secondary)
+                                    }
+                                    IconButton(onClick = { vm.removeMangaProgress(progress.mangaKey) }) {
+                                        Icon(ZenflixIcons.Delete, contentDescription = "Remove progress", tint = ZenflixColors.OnSurfaceMuted)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                1 -> {
+                    // Saved Comics
+                    if (state.savedManga.isEmpty()) {
+                        Box(Modifier.fillMaxSize().padding(bottom = bottomClearance), contentAlignment = Alignment.Center) {
+                            Text("No saved comics yet.", color = ZenflixColors.OnSurfaceMuted)
+                        }
+                    } else {
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(3),
+                            contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = bottomClearance + 20.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp),
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            items(state.savedManga, key = { "saved_manga_${it.mangaKey}" }) { saved ->
+                                MangaPosterCard(
+                                    card = saved.manga,
+                                    onClick = { onOpenManga(saved.manga) },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        }
+                    }
+                }
+
+                2 -> {
+                    // Comic Reading History
+                    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+                        if (state.mangaProgress.isNotEmpty()) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                TextButton(onClick = vm::clearMangaHistory) { Text("Clear History", color = Color(0xFFFF6B6B)) }
+                            }
+                        }
+                        if (state.mangaProgress.isEmpty()) {
+                            Box(Modifier.fillMaxSize().padding(bottom = bottomClearance), contentAlignment = Alignment.Center) {
+                                Text("No comic reading history yet.", color = ZenflixColors.OnSurfaceMuted)
+                            }
+                        } else {
+                            val fmt = remember { SimpleDateFormat("MMM d · HH:mm", Locale.getDefault()) }
+                            LazyColumn(
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                                contentPadding = PaddingValues(top = 6.dp, bottom = bottomClearance + 16.dp)
+                            ) {
+                                items(state.mangaProgress, key = { "hist_manga_${it.mangaKey}" }) { progress ->
+                                    val pct = if (progress.pageCount > 0) "${(progress.progressFraction * 100).roundToInt()}%" else "Started"
+                                    val dateStr = if (progress.updatedAt > 0L) " · ${fmt.format(Date(progress.updatedAt))}" else ""
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(ZenflixColors.Surface)
+                                            .clickable { onOpenManga(progress.manga) }
+                                            .padding(12.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        MangaCover(
+                                            card = progress.manga,
+                                            modifier = Modifier
+                                                .width(42.dp)
+                                                .height(58.dp)
+                                        )
+                                        Spacer(Modifier.width(10.dp))
+                                        Column(Modifier.weight(1f)) {
+                                            Text(
+                                                text = progress.manga.title,
+                                                color = Color.White,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = "${progress.chapterTitle} · $pct · ${progress.manga.providerLabel}$dateStr",
+                                                color = ZenflixColors.OnSurfaceMuted,
+                                                fontSize = 11.sp,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }

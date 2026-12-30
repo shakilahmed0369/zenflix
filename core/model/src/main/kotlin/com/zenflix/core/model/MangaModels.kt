@@ -82,7 +82,8 @@ data class MangaPage(
     val url: String,
     val headers: Map<String, String> = emptyMap(),
     val width: Int? = null,
-    val height: Int? = null
+    val height: Int? = null,
+    val fallbackUrls: List<String> = emptyList()
 )
 
 @Serializable
@@ -184,6 +185,14 @@ object MangaProviderCatalog {
             language = "Multi",
             formats = listOf(MangaFormat.MANGA, MangaFormat.MANHWA, MangaFormat.MANHUA),
             defaultPriorityRank = 0
+        ),
+        MangaProviderDescriptor(
+            id = "comix",
+            label = "Comix",
+            kind = MangaSourceKind.API,
+            language = "Multi",
+            formats = listOf(MangaFormat.MANGA, MangaFormat.MANHWA, MangaFormat.MANHUA),
+            defaultPriorityRank = 5
         ),
         MangaProviderDescriptor(
             id = "asurascans",

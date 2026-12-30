@@ -3,6 +3,7 @@ package com.zenflix.app.ui
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -34,6 +36,7 @@ import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -54,8 +57,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -71,7 +76,9 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -84,11 +91,20 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
+import coil3.compose.AsyncImagePainter
+import coil3.compose.rememberAsyncImagePainter
 import coil3.network.NetworkHeaders
 import coil3.network.httpHeaders
+import coil3.request.CachePolicy
+import coil3.request.Disposable
 import coil3.request.ImageRequest
+import coil3.request.allowHardware
 import coil3.request.crossfade
+import coil3.request.maxBitmapSize
+import coil3.size.Dimension
+import coil3.size.Size
 import com.zenflix.core.model.MangaCard
 import com.zenflix.core.model.MangaChapter
 import com.zenflix.core.model.MangaDetail
@@ -98,7 +114,6 @@ import com.zenflix.core.model.MangaPage
 import com.zenflix.core.model.MangaProgress
 import com.zenflix.core.model.MangaReaderMode
 import com.zenflix.core.model.MangaSavedItem
-import com.zenflix.core.model.MangaSourceKind
 import com.zenflix.core.ui.components.BadgePill
 import com.zenflix.core.ui.components.ZenflixFilterPill
 import com.zenflix.core.ui.components.zenflixGlass
@@ -128,7 +143,7 @@ private fun Map<String, String>.toNetworkHeaders(): NetworkHeaders =
     }.build()
 
 @Composable
-private fun MangaCover(
+internal fun MangaCover(
     card: MangaCard,
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Crop
@@ -172,7 +187,7 @@ private fun MangaCover(
 }
 
 @Composable
-private fun MangaPosterCard(
+internal fun MangaPosterCard(
     card: MangaCard,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -285,7 +300,7 @@ fun MobileMangaHomeScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 4.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -306,18 +321,21 @@ fun MobileMangaHomeScreen(
                     " · ${MangaLanguageCatalog.labelOf(state.preferredLanguage)}"
                 } else ""
                 Text(
-                    text = "Manga · Manhwa · Manhua across ${state.providers.count { it.enabled }} sources$langTag",
+                    text = "Manga · Manhwa · Manhua$langTag",
                     color = ZenflixColors.OnSurfaceMuted,
                     fontSize = 12.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            IconButton(onClick = { showSources = true }) {
+            IconButton(
+                onClick = { showSources = true },
+                modifier = Modifier.zenflixGlass(shape = CircleShape, alpha = 0.72f)
+            ) {
                 Icon(
                     imageVector = ZenflixIcons.Filter,
                     contentDescription = "Manga sources",
-                    tint = ZenflixColors.OnSurface
+                    tint = Color.White
                 )
             }
         }
@@ -967,20 +985,12 @@ private fun MangaSourceRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = descriptor.label,
-                    color = ZenflixColors.OnSurface,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Spacer(Modifier.width(8.dp))
-                BadgePill(
-                    text = if (descriptor.kind == MangaSourceKind.API) "API" else "Scrape",
-                    containerColor = ZenflixColors.SurfaceElevated,
-                    textColor = ZenflixColors.OnSurfaceMuted
-                )
-            }
+            Text(
+                text = descriptor.label,
+                color = ZenflixColors.OnSurface,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold
+            )
             val formats = descriptor.formats.joinToString(" · ") { it.label }
             Text(
                 text = "${descriptor.language} · $formats",
@@ -1490,7 +1500,8 @@ fun MobileMangaReaderScreen(
                     } else {
                         PagedMangaReader(
                             state = state,
-                            onPageChanged = vm::onPageChanged
+                            onPageChanged = vm::onPageChanged,
+                            onToggleControls = { showControls = !showControls }
                         )
                     }
                 }
@@ -1507,8 +1518,14 @@ fun MobileMangaReaderScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black)
-            .pointerInput(Unit) {
-                detectTapGestures(onTap = { showControls = !showControls })
+            .let { base ->
+                if (state.resolvedMode == MangaReaderMode.VERTICAL || state.pages.isEmpty()) {
+                    base.pointerInput(Unit) {
+                        detectTapGestures(onTap = { showControls = !showControls })
+                    }
+                } else {
+                    base
+                }
             }
     ) {
         primaryContent()
@@ -1656,6 +1673,12 @@ private fun VerticalMangaReader(
         initialFirstVisibleItemIndex = startIndex,
         initialFirstVisibleItemScrollOffset = state.initialScrollOffset.coerceAtLeast(0)
     )
+    ReaderPrefetchEffect(
+        chapterKey = state.chapter?.key,
+        pages = state.pages,
+        currentPage = listState.firstVisibleItemIndex,
+        vertical = true
+    )
     androidx.compose.runtime.LaunchedEffect(listState, state.chapter?.key) {
         snapshotFlowOf(listState)
             .distinctUntilChanged()
@@ -1737,13 +1760,21 @@ private fun snapshotFlowOf(listState: androidx.compose.foundation.lazy.LazyListS
 @Composable
 private fun PagedMangaReader(
     state: MangaReaderUiState,
-    onPageChanged: (Int, Int) -> Unit
+    onPageChanged: (Int, Int) -> Unit,
+    onToggleControls: () -> Unit
 ) {
     val lastIndex = state.pages.lastIndex
     val startPage = state.initialPage.coerceIn(0, lastIndex.coerceAtLeast(0))
     val pagerState = rememberPagerState(
         initialPage = startPage,
         pageCount = { state.pages.size }
+    )
+    val scope = rememberCoroutineScope()
+    ReaderPrefetchEffect(
+        chapterKey = state.chapter?.key,
+        pages = state.pages,
+        currentPage = pagerState.currentPage,
+        vertical = false
     )
     androidx.compose.runtime.LaunchedEffect(pagerState, state.chapter?.key) {
         androidx.compose.runtime.snapshotFlow { pagerState.settledPage }
@@ -1752,8 +1783,28 @@ private fun PagedMangaReader(
     }
     HorizontalPager(
         state = pagerState,
+        beyondViewportPageCount = 1,
         reverseLayout = state.pagedRtl,
-        modifier = Modifier.fillMaxSize()
+        modifier = Modifier
+            .fillMaxSize()
+            .pointerInput(state.pagedRtl, state.pages.size) {
+                detectTapGestures { offset ->
+                    val fraction = if (size.width > 0) offset.x / size.width.toFloat() else 0.5f
+                    val step = when {
+                        fraction < 0.24f -> if (state.pagedRtl) 1 else -1
+                        fraction > 0.76f -> if (state.pagedRtl) -1 else 1
+                        else -> 0
+                    }
+                    if (step == 0) {
+                        onToggleControls()
+                    } else {
+                        val target = (pagerState.currentPage + step).coerceIn(0, state.pages.lastIndex)
+                        if (target != pagerState.currentPage) {
+                            scope.launch { pagerState.animateScrollToPage(target) }
+                        }
+                    }
+                }
+            }
     ) { pageIndex ->
         Box(
             modifier = Modifier.fillMaxSize(),
@@ -1770,6 +1821,92 @@ private fun PagedMangaReader(
 }
 
 @Composable
+private fun rememberReaderTargetSizes(): Pair<Int, Int> {
+    val configuration = LocalConfiguration.current
+    val density = LocalDensity.current
+    val liteMode = LocalLiteMode.current
+    val widthPx = remember(configuration.screenWidthDp, density.density) {
+        with(density) { configuration.screenWidthDp.dp.roundToPx() }.coerceIn(720, 1600)
+    }
+    val maxHeightPx = if (liteMode) 4096 else 8192
+    return widthPx to maxHeightPx
+}
+
+private fun buildMangaPageRequest(
+    context: android.content.Context,
+    url: String,
+    headers: Map<String, String>,
+    targetWidthPx: Int,
+    maxBitmapHeightPx: Int,
+    vertical: Boolean,
+    bypassCache: Boolean = false
+): ImageRequest = ImageRequest.Builder(context)
+    .data(url)
+    .apply {
+        if (headers.isNotEmpty()) {
+            httpHeaders(headers.toNetworkHeaders())
+        }
+        if (bypassCache) {
+            memoryCachePolicy(CachePolicy.WRITE_ONLY)
+            diskCachePolicy(CachePolicy.WRITE_ONLY)
+        }
+        if (vertical) {
+            size(Size(targetWidthPx, Dimension.Undefined))
+        } else {
+            size(Size(targetWidthPx, (maxBitmapHeightPx / 2).coerceAtLeast(2048)))
+        }
+    }
+    .maxBitmapSize(Size(targetWidthPx, maxBitmapHeightPx))
+    .allowHardware(false)
+    .crossfade(false)
+    .build()
+
+@Composable
+private fun ReaderPrefetchEffect(
+    chapterKey: String?,
+    pages: List<MangaPage>,
+    currentPage: Int,
+    vertical: Boolean
+) {
+    if (pages.isEmpty()) return
+    val context = LocalContext.current
+    val liteMode = LocalLiteMode.current
+    val (targetWidthPx, maxBitmapHeightPx) = rememberReaderTargetSizes()
+    val prefetchAhead = if (liteMode) 2 else 3
+    val inFlight = remember(chapterKey) { mutableListOf<Disposable>() }
+    val enqueuedKeys = remember(chapterKey, vertical, targetWidthPx) { HashSet<Int>() }
+
+    DisposableEffect(chapterKey) {
+        onDispose {
+            inFlight.forEach { it.dispose() }
+            inFlight.clear()
+        }
+    }
+
+    LaunchedEffect(chapterKey, currentPage, pages.size, vertical, targetWidthPx, maxBitmapHeightPx) {
+        // Brief settle delay prevents wasting bandwidth/CPU during fast fling scrolling.
+        kotlinx.coroutines.delay(110)
+        inFlight.removeAll { it.isDisposed }
+        val imageLoader = SingletonImageLoader.get(context)
+        val start = (currentPage + 1).coerceAtLeast(0)
+        val end = (currentPage + prefetchAhead).coerceAtMost(pages.lastIndex)
+        for (i in start..end) {
+            if (!enqueuedKeys.add(i)) continue
+            val page = pages[i]
+            val request = buildMangaPageRequest(
+                context = context,
+                url = page.url,
+                headers = page.headers,
+                targetWidthPx = targetWidthPx,
+                maxBitmapHeightPx = maxBitmapHeightPx,
+                vertical = vertical
+            )
+            inFlight += imageLoader.enqueue(request)
+        }
+    }
+}
+
+@Composable
 private fun MangaPageImage(
     page: MangaPage,
     pageNumber: Int,
@@ -1777,33 +1914,104 @@ private fun MangaPageImage(
     contentScale: ContentScale
 ) {
     val context = LocalContext.current
-    val request = remember(page.url, page.headers) {
-        ImageRequest.Builder(context)
-            .data(page.url)
-            .apply {
-                if (page.headers.isNotEmpty()) {
-                    httpHeaders(page.headers.toNetworkHeaders())
-                }
-            }
-            .crossfade(false)
-            .build()
+    val (targetWidthPx, maxBitmapHeightPx) = rememberReaderTargetSizes()
+    val candidates = remember(page.url, page.fallbackUrls) {
+        (listOf(page.url) + page.fallbackUrls).distinct()
     }
+    var urlAttempt by remember(page.url, page.fallbackUrls) { mutableIntStateOf(0) }
+    var retryNonce by remember(page.url, page.fallbackUrls) { mutableIntStateOf(0) }
+    val activeUrl = candidates.getOrElse(urlAttempt) { page.url }
+
+    val request = remember(activeUrl, page.headers, retryNonce, contentScale, targetWidthPx, maxBitmapHeightPx) {
+        buildMangaPageRequest(
+            context = context,
+            url = activeUrl,
+            headers = page.headers,
+            targetWidthPx = targetWidthPx,
+            maxBitmapHeightPx = maxBitmapHeightPx,
+            vertical = contentScale == ContentScale.FillWidth,
+            bypassCache = retryNonce > 0
+        )
+    }
+    val painter = rememberAsyncImagePainter(model = request)
+    val painterState by painter.state.collectAsStateWithLifecycle()
+
+    LaunchedEffect(painterState, urlAttempt, candidates.size) {
+        if (painterState is AsyncImagePainter.State.Error && urlAttempt + 1 < candidates.size) {
+            urlAttempt += 1
+        }
+    }
+
     val width = page.width
     val height = page.height
     val ratio = if (width != null && height != null && width > 0 && height > 0) {
         width.toFloat() / height.toFloat()
     } else null
-    val sizedModifier = if (ratio != null && contentScale == ContentScale.FillWidth) {
-        modifier.aspectRatio(ratio)
-    } else {
-        modifier
+    val sizedModifier = when {
+        ratio != null && contentScale == ContentScale.FillWidth -> modifier.aspectRatio(ratio)
+        contentScale == ContentScale.FillWidth && painterState !is AsyncImagePainter.State.Success ->
+            modifier.defaultMinSize(minHeight = 360.dp)
+        else -> modifier
     }
-    AsyncImage(
-        model = request,
-        contentDescription = "Page $pageNumber",
-        contentScale = contentScale,
-        modifier = sizedModifier
-    )
+    val hasNextFallback = urlAttempt + 1 < candidates.size
+    val showLoading = painterState is AsyncImagePainter.State.Loading ||
+        painterState is AsyncImagePainter.State.Empty ||
+        (painterState is AsyncImagePainter.State.Error && hasNextFallback)
+    val showError = painterState is AsyncImagePainter.State.Error && !hasNextFallback
+
+    Box(
+        modifier = sizedModifier.background(
+            if (painterState is AsyncImagePainter.State.Success) Color.Black else Color(0xFF0E1016)
+        ),
+        contentAlignment = Alignment.Center
+    ) {
+        Image(
+            painter = painter,
+            contentDescription = "Page $pageNumber",
+            contentScale = contentScale,
+            modifier = if (contentScale == ContentScale.FillWidth) Modifier.fillMaxWidth() else Modifier.fillMaxSize()
+        )
+        if (showLoading) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.padding(16.dp)
+            ) {
+                CircularProgressIndicator(
+                    color = Color.White.copy(alpha = 0.72f),
+                    strokeWidth = 2.dp,
+                    modifier = Modifier.size(24.dp)
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = "Page $pageNumber",
+                    color = Color.White.copy(alpha = 0.55f),
+                    fontSize = 11.sp
+                )
+            }
+        } else if (showError) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.padding(20.dp)
+            ) {
+                Text(
+                    text = "Could not load page $pageNumber",
+                    color = Color.White.copy(alpha = 0.8f),
+                    fontSize = 13.sp,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(Modifier.height(10.dp))
+                OutlinedButton(
+                    onClick = {
+                        urlAttempt = 0
+                        retryNonce++
+                    },
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)
+                ) {
+                    Text("Retry")
+                }
+            }
+        }
+    }
 }
 
 @Composable

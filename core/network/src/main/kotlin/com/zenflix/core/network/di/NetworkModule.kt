@@ -27,6 +27,10 @@ annotation class AnimeOkHttp
 @Retention(AnnotationRetention.BINARY)
 annotation class MangaOkHttp
 
+@Qualifier
+@Retention(AnnotationRetention.BINARY)
+annotation class ImageOkHttp
+
 @Module
 @InstallIn(SingletonComponent::class)
 object NetworkModule {
@@ -136,6 +140,32 @@ object NetworkModule {
             .readTimeout(20, TimeUnit.SECONDS)
             .writeTimeout(15, TimeUnit.SECONDS)
             .callTimeout(25, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(true)
+            .build()
+    }
+
+    @Provides
+    @Singleton
+    @ImageOkHttp
+    fun provideImageOkHttpClient(@ApplicationContext context: Context): OkHttpClient {
+        val cacheDir = File(context.cacheDir, "image_http_cache")
+        val cache = Cache(cacheDir, 32L * 1024L * 1024L)
+        val headerInterceptor = Interceptor { chain ->
+            val original = chain.request()
+            val builder = original.newBuilder()
+                .header("Accept-Language", "en-US,en;q=0.9")
+            if (original.header("User-Agent") == null) {
+                builder.header("User-Agent", ZenflixHttpConfig.USER_AGENT)
+            }
+            chain.proceed(builder.build())
+        }
+        return OkHttpClient.Builder()
+            .cache(cache)
+            .cookieJar(WebViewCookieJar())
+            .addInterceptor(headerInterceptor)
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(25, TimeUnit.SECONDS)
+            .writeTimeout(15, TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)
             .build()
     }

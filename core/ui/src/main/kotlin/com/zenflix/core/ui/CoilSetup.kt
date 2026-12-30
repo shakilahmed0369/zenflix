@@ -18,7 +18,7 @@ object CoilSetup {
         okHttpClient: OkHttpClient,
         deviceProfiler: DeviceProfiler
     ): ImageLoader {
-        val diskMb = if (deviceProfiler.isLowRamDevice) 48L else 96L
+        val diskBytes = deviceProfiler.recommendedCoilDiskCacheBytes()
         return ImageLoader.Builder(context)
             .components {
                 add(OkHttpNetworkFetcherFactory(callFactory = { okHttpClient }))
@@ -31,7 +31,7 @@ object CoilSetup {
             .diskCache {
                 DiskCache.Builder()
                     .directory(File(context.cacheDir, "image_cache").toOkioPath())
-                    .maxSizeBytes(diskMb * 1024L * 1024L)
+                    .maxSizeBytes(diskBytes)
                     .build()
             }
             .allowRgb565(deviceProfiler.isLowRamDevice)
