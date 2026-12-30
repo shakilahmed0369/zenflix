@@ -2,6 +2,11 @@ package com.zenflix.core.model
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
 
 @Serializable
 data class CatalogInfo(
@@ -16,9 +21,14 @@ data class CatalogInfo(
 data class BrowseResponse(
     val total: Int = 0,
     val items: List<TitleCard> = emptyList(),
-    val more: Boolean = false,
+    val more: JsonElement? = null,
     val topic: String? = null
-)
+) {
+    val hasMore: Boolean
+        get() = (more as? JsonPrimitive)?.let {
+            it.booleanOrNull == true || it.intOrNull == 1 || it.contentOrNull == "1"
+        } ?: false
+}
 
 @Serializable
 data class RowsResponse(

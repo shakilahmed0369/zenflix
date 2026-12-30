@@ -22,6 +22,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,7 +50,6 @@ import com.zenflix.app.ui.MobileMangaDetailScreen
 import com.zenflix.app.ui.MobileMangaHomeScreen
 import com.zenflix.app.ui.MobileMangaReaderScreen
 import com.zenflix.app.ui.MobilePlayerScreen
-import com.zenflix.app.ui.MobileSearchScreen
 import com.zenflix.app.ui.MobileSettingsScreen
 import com.zenflix.core.database.DeviceProfiler
 import com.zenflix.core.database.ZenflixPrefs
@@ -62,7 +62,6 @@ import com.zenflix.core.ui.theme.LocalBottomOverlayPadding
 import com.zenflix.core.ui.theme.ZenflixColors
 import com.zenflix.core.ui.theme.ZenflixTheme
 import com.zenflix.core.ui.vm.AppUpdateViewModel
-import com.zenflix.core.ui.vm.BrowseViewModel
 import com.zenflix.core.ui.vm.DetailViewModel
 import com.zenflix.core.ui.vm.FranchisesViewModel
 import com.zenflix.core.ui.vm.HomeViewModel
@@ -117,13 +116,13 @@ class MainActivity : ComponentActivity() {
                     FloatingNavTab("home", "Home", ZenflixIcons.Home, ZenflixIcons.HomeFill),
                     FloatingNavTab("browse", "Browse", ZenflixIcons.Browse, ZenflixIcons.BrowseFill),
                     FloatingNavTab("read", "Read", ZenflixIcons.BookOpen, ZenflixIcons.BookOpenFill),
-                    FloatingNavTab("search", "Search", ZenflixIcons.Search, ZenflixIcons.SearchFill),
                     FloatingNavTab("discover", "Tonight+", ZenflixIcons.Tonight, ZenflixIcons.TonightFill),
                     FloatingNavTab("library", "Library", ZenflixIcons.Library, ZenflixIcons.LibraryFill),
                     FloatingNavTab("settings", "Settings", ZenflixIcons.Settings, ZenflixIcons.SettingsFill)
                 )
                 val showBottomBar = currentRoute == null || currentRoute == "main"
                 var selectedTab by rememberSaveable { mutableStateOf("home") }
+                var focusBrowseSearchNonce by rememberSaveable { mutableIntStateOf(0) }
                 val visitedTabs = remember { mutableStateListOf("home") }
                 val hazeState = rememberHazeState(blurEnabled = !isLite)
 
@@ -165,8 +164,7 @@ class MainActivity : ComponentActivity() {
                         ) {
                         composable("main") {
                             val homeVm: HomeViewModel = hiltViewModel()
-                            val browseVm: BrowseViewModel = hiltViewModel()
-                            val searchVm: SearchViewModel = hiltViewModel()
+                            val browseVm: SearchViewModel = hiltViewModel()
                             val mangaVm: MangaBrowseViewModel = hiltViewModel()
                             val scheduleVm: ScheduleViewModel = hiltViewModel()
                             val tonightVm: TonightViewModel = hiltViewModel()
@@ -191,13 +189,17 @@ class MainActivity : ComponentActivity() {
                                             navController.navigate("browse?type=$type&cat=$cat&genre=$genre")
                                         },
                                         onOpenProfiles = { selectTab("library") },
-                                        onOpenSearch = { selectTab("search") },
+                                        onOpenSearch = {
+                                            focusBrowseSearchNonce++
+                                            selectTab("browse")
+                                        },
                                         availableUpdate = updateState.latestInfo,
                                         onOpenUpdate = updateVm::openAvailableUpdateDialog
                                     )
                                     "browse" -> MobileBrowseScreen(
                                         vm = browseVm,
-                                        onOpenTitle = { id -> navController.navigate("detail/$id") }
+                                        onOpenTitle = { id -> navController.navigate("detail/$id") },
+                                        focusSearchNonce = focusBrowseSearchNonce
                                     )
                                     "read" -> MobileMangaHomeScreen(
                                         vm = mangaVm,
@@ -210,10 +212,6 @@ class MainActivity : ComponentActivity() {
                                                     MangaKeyCodec.encode(progress.chapterId)
                                             )
                                         }
-                                    )
-                                    "search" -> MobileSearchScreen(
-                                        vm = searchVm,
-                                        onOpenTitle = { id -> navController.navigate("detail/$id") }
                                     )
                                     "discover" -> MobileDiscoverHubScreen(
                                         scheduleVm = scheduleVm,
@@ -260,7 +258,7 @@ class MainActivity : ComponentActivity() {
                                 navArgument("genre") { defaultValue = "" }
                             )
                         ) { entry ->
-                            val vm: BrowseViewModel = hiltViewModel()
+                            val vm: SearchViewModel = hiltViewModel()
                             val t = entry.arguments?.getString("type").orEmpty()
                             val c = entry.arguments?.getString("cat").orEmpty()
                             val g = entry.arguments?.getString("genre").orEmpty()

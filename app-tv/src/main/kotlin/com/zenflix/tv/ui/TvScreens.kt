@@ -109,8 +109,14 @@ import com.zenflix.core.ui.vm.HomeUiState
 import com.zenflix.core.ui.vm.HomeViewModel
 import com.zenflix.core.ui.vm.LibraryUiState
 import com.zenflix.core.ui.vm.LibraryViewModel
+import com.zenflix.core.ui.vm.SEARCH_COUNTRY_OPTIONS
+import com.zenflix.core.ui.vm.SEARCH_DISCOVERY_PRESETS
+import com.zenflix.core.ui.vm.SEARCH_SERVICE_OPTIONS
+import com.zenflix.core.ui.vm.SearchDiscoveryPreset
 import com.zenflix.core.ui.vm.SearchFilter
 import com.zenflix.core.ui.vm.SearchMediaType
+import com.zenflix.core.ui.vm.SearchRuntimeRange
+import com.zenflix.core.ui.vm.SearchSeriesStatus
 import com.zenflix.core.ui.vm.SearchSort
 import com.zenflix.core.ui.vm.SearchUiState
 import com.zenflix.core.ui.vm.SearchViewModel
@@ -1056,9 +1062,14 @@ fun TvSearchScreen(
         recentSearches = recents,
         onQueryChange = vm::onQueryChange,
         onUpdateFilter = vm::updateFilter,
+        onToggleGenre = vm::toggleGenre,
+        onApplyPreset = vm::applyPreset,
         onResetFilters = vm::resetFilters,
+        onLoadMore = vm::loadMore,
         onOpenTitle = { id ->
-            vm.commitSearch(state.query)
+            if (state.hasActiveQuery) {
+                vm.commitSearch(state.query)
+            }
             onOpenTitle(id)
         },
         moveDownToContentNonce = moveDownToContentNonce,
@@ -1073,7 +1084,10 @@ fun TvSearchContent(
     recentSearches: List<String>,
     onQueryChange: (String) -> Unit,
     onUpdateFilter: ((SearchFilter) -> SearchFilter) -> Unit,
+    onToggleGenre: (String) -> Unit = { g -> onUpdateFilter { it.toggleGenre(g) } },
+    onApplyPreset: (SearchDiscoveryPreset) -> Unit = { p -> onUpdateFilter { p.filter } },
     onResetFilters: () -> Unit,
+    onLoadMore: () -> Unit = {},
     onOpenTitle: (String) -> Unit,
     moveDownToContentNonce: Int = 0,
     onMoveUpToTopBar: () -> Unit = {}
@@ -1429,13 +1443,59 @@ fun TvSearchContent(
                             onClick = { onUpdateFilter { it.copy(playableOnly = !it.playableOnly) } }
                         )
                     }
+                    items(SearchRuntimeRange.entries.filter { it != SearchRuntimeRange.ANY }) { rt ->
+                        TvGlassChip(
+                            label = rt.label,
+                            selected = state.filter.runtimeRange == rt,
+                            onClick = {
+                                onUpdateFilter {
+                                    it.copy(runtimeRange = if (it.runtimeRange == rt) SearchRuntimeRange.ANY else rt)
+                                }
+                            }
+                        )
+                    }
+                    if (state.filter.type == SearchMediaType.ALL || state.filter.type.isSeriesLike) {
+                        items(SearchSeriesStatus.entries.filter { it != SearchSeriesStatus.ANY }) { st ->
+                            TvGlassChip(
+                                label = st.label,
+                                selected = state.filter.status == st,
+                                onClick = {
+                                    onUpdateFilter {
+                                        it.copy(status = if (it.status == st) SearchSeriesStatus.ANY else st)
+                                    }
+                                }
+                            )
+                        }
+                    }
                     items(SearchYearRange.entries.filter { it != SearchYearRange.ANY }) { yr ->
                         TvGlassChip(
                             label = yr.label,
                             selected = state.filter.yearRange == yr,
                             onClick = {
                                 onUpdateFilter {
-                                    it.copy(yearRange = if (it.yearRange == yr) SearchYearRange.ANY else yr)
+                                    it.copy(yearRange = if (it.yearRange == yr) SearchYearRange.ANY else yr, exactYear = null)
+                                }
+                            }
+                        )
+                    }
+                    items(SEARCH_COUNTRY_OPTIONS.take(5)) { opt ->
+                        TvGlassChip(
+                            label = opt.label,
+                            selected = state.filter.country == opt.apiValue,
+                            onClick = {
+                                onUpdateFilter {
+                                    it.copy(country = if (it.country == opt.apiValue) "" else opt.apiValue)
+                                }
+                            }
+                        )
+                    }
+                    items(SEARCH_SERVICE_OPTIONS.take(5)) { opt ->
+                        TvGlassChip(
+                            label = opt.label,
+                            selected = state.filter.service == opt.apiValue,
+                            onClick = {
+                                onUpdateFilter {
+                                    it.copy(service = if (it.service == opt.apiValue) "" else opt.apiValue)
                                 }
                             }
                         )
@@ -1467,19 +1527,15 @@ fun TvSearchContent(
                     item {
                         TvGlassChip(
                             label = "All Genres",
-                            selected = state.filter.genre.isBlank(),
-                            onClick = { onUpdateFilter { it.copy(genre = "") } }
+                            selected = state.filter.genres.isEmpty(),
+                            onClick = { onUpdateFilter { it.copy(genres = emptyList()) } }
                         )
                     }
                     items(state.availableGenres) { genre ->
                         TvGlassChip(
                             label = genre,
-                            selected = state.filter.genre.equals(genre, ignoreCase = true),
-                            onClick = {
-                                onUpdateFilter {
-                                    it.copy(genre = if (it.genre.equals(genre, ignoreCase = true)) "" else genre)
-                                }
-                            }
+                            selected = state.filter.hasGenre(genre),
+                            onClick = { onToggleGenre(genre) }
                         )
                     }
                 }
@@ -1488,7 +1544,7 @@ fun TvSearchContent(
 
         Spacer(Modifier.height(14.dp))
 
-        if (state.query.trim().length < 2) {
+        if (!state.hasActiveQuery && state.filter.isDefault) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1497,7 +1553,7 @@ fun TvSearchContent(
                         alpha = 0.68f
                     )
                     .padding(vertical = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 if (recentSearches.isNotEmpty()) {
                     Text(
@@ -1532,19 +1588,56 @@ fun TvSearchContent(
                             }
                         }
                     }
-                } else {
-                    Text(
-                        text = "Type at least 2 characters or select a recent search to browse results.",
-                        color = ZenflixColors.OnSurfaceMuted,
-                        fontSize = 14.sp,
-                        modifier = Modifier.padding(horizontal = 20.dp)
-                    )
+                }
+                Text(
+                    text = "Quick Filter Combos (No Typing Needed)",
+                    color = Color.White,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 20.dp)
+                )
+                CompositionLocalProvider(LocalBringIntoViewSpec provides TvViewportBringIntoViewSpec) {
+                    LazyRow(
+                        modifier = Modifier
+                            .focusGroup()
+                            .onPreviewKeyEvent { ev ->
+                                if (ev.nativeKeyEvent.action == KeyEvent.ACTION_DOWN &&
+                                    ev.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_DPAD_UP
+                                ) {
+                                    runCatching { firstSortFocus.requestFocus() }
+                                    true
+                                } else false
+                            },
+                        contentPadding = PaddingValues(horizontal = 20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        items(SEARCH_DISCOVERY_PRESETS) { preset ->
+                            TvGlassChip(
+                                label = preset.title,
+                                selected = false,
+                                onClick = { onApplyPreset(preset) }
+                            )
+                        }
+                    }
                 }
             }
         } else {
+            val shouldLoadMore by remember(state.canLoadMore, displayed.size) {
+                derivedStateOf {
+                    val lastVisible = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+                    state.canLoadMore && displayed.isNotEmpty() && lastVisible >= displayed.size - 8
+                }
+            }
+            LaunchedEffect(shouldLoadMore) {
+                if (shouldLoadMore) onLoadMore()
+            }
             val summary = when {
-                state.isSearching && displayed.isEmpty() -> "Searching..."
-                !state.filter.isDefault && state.rawDisplayedCount > 0 -> "${displayed.size} of ${state.rawDisplayedCount} matches"
+                state.isSearching && displayed.isEmpty() ->
+                    if (state.isDiscoveryMode) "Finding matching titles..." else "Searching..."
+                state.isDiscoveryMode && state.total > 0 ->
+                    "${displayed.size} of ${java.text.NumberFormat.getIntegerInstance().format(state.total)} matches"
+                !state.filter.isDefault && state.rawDisplayedCount > 0 ->
+                    "${displayed.size} of ${state.rawDisplayedCount} matches"
                 else -> "${displayed.size} results"
             }
             Text(summary, color = ZenflixColors.OnSurfaceMuted, fontSize = 13.sp, fontWeight = FontWeight.Medium)

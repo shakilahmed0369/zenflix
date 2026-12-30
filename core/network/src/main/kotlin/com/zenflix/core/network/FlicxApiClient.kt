@@ -97,6 +97,30 @@ class FlicxApiClient @Inject constructor(
             .addQueryParameter("offset", offset.toString())
             .addQueryParameter("size", size.toString())
 
+        appendFilterParams(urlBuilder, filter)
+
+        return getJson(urlBuilder.build().toString())
+    }
+
+    suspend fun search(
+        query: String,
+        offset: Int = 0,
+        size: Int = 40,
+        includePeople: Boolean = true,
+        filter: BrowseFilter? = null
+    ): BrowseResponse {
+        val urlBuilder = "$BASE_URL/api/search".toHttpUrl().newBuilder()
+            .addQueryParameter("q", query.trim().lowercase())
+            .addQueryParameter("offset", offset.toString())
+            .addQueryParameter("size", size.toString())
+        if (includePeople) urlBuilder.addQueryParameter("who", "1")
+        if (filter != null) {
+            appendFilterParams(urlBuilder, filter)
+        }
+        return getJson(urlBuilder.build().toString())
+    }
+
+    private fun appendFilterParams(urlBuilder: okhttp3.HttpUrl.Builder, filter: BrowseFilter) {
         if (filter.playableOnly && !filter.cat.equals("anime", ignoreCase = true)) {
             urlBuilder.addQueryParameter("play", "1")
         }
@@ -107,27 +131,13 @@ class FlicxApiClient @Inject constructor(
         if (filter.minRating.isNotBlank()) urlBuilder.addQueryParameter("min", filter.minRating)
         if (filter.len.isNotBlank()) urlBuilder.addQueryParameter("len", filter.len)
         if (filter.country.isNotBlank()) urlBuilder.addQueryParameter("country", filter.country)
+        if (filter.lang.isNotBlank()) urlBuilder.addQueryParameter("lang", filter.lang)
+        if (filter.service.isNotBlank()) urlBuilder.addQueryParameter("on", filter.service)
         if (filter.status.isNotBlank()) urlBuilder.addQueryParameter("status", filter.status)
         if (filter.award.isNotBlank()) urlBuilder.addQueryParameter("award", filter.award)
         if (filter.letter.isNotBlank()) urlBuilder.addQueryParameter("letter", filter.letter)
         if (filter.topic.isNotBlank()) urlBuilder.addQueryParameter("topic", filter.topic)
         if (filter.sort.isNotBlank()) urlBuilder.addQueryParameter("sort", filter.sort)
-
-        return getJson(urlBuilder.build().toString())
-    }
-
-    suspend fun search(
-        query: String,
-        offset: Int = 0,
-        size: Int = 40,
-        includePeople: Boolean = true
-    ): BrowseResponse {
-        val urlBuilder = "$BASE_URL/api/search".toHttpUrl().newBuilder()
-            .addQueryParameter("q", query.trim().lowercase())
-            .addQueryParameter("offset", offset.toString())
-            .addQueryParameter("size", size.toString())
-        if (includePeople) urlBuilder.addQueryParameter("who", "1")
-        return getJson(urlBuilder.build().toString())
     }
 
     suspend fun getRows(ids: List<String>): RowsResponse {

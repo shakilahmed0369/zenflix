@@ -129,8 +129,13 @@ class CatalogRepository @Inject constructor(
         return memoryIndex?.genres.orEmpty()
     }
 
-    suspend fun searchRemote(query: String, offset: Int = 0, size: Int = 40): BrowseResponse {
-        val resp = api.search(query, offset, size, includePeople = true)
+    suspend fun searchRemote(
+        query: String,
+        offset: Int = 0,
+        size: Int = 40,
+        filter: BrowseFilter? = null
+    ): BrowseResponse {
+        val resp = api.search(query, offset, size, includePeople = true, filter = filter)
         if (offset == 0 && OnePaceProvider.matchesQuery(query)) {
             val paceCard = runCatching { onePaceProvider.buildTitleCard() }.getOrNull()
             if (paceCard != null && resp.items.none { it.id == OnePaceProvider.SYNTHETIC_ID }) {

@@ -185,6 +185,8 @@ data class BrowseFilter(
     val minRating: String = "",
     val len: String = "",
     val country: String = "",
+    val lang: String = "",
+    val service: String = "",
     val status: String = "",
     val award: String = "",
     val letter: String = "",
