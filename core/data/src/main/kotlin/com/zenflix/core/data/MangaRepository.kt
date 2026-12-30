@@ -9,6 +9,7 @@ import com.zenflix.core.model.MangaCard
 import com.zenflix.core.model.MangaChapter
 import com.zenflix.core.model.MangaChapterPages
 import com.zenflix.core.model.MangaDetail
+import com.zenflix.core.model.MangaLanguageCatalog
 import com.zenflix.core.model.MangaProgress
 import com.zenflix.core.model.MangaProviderCatalog
 import com.zenflix.core.model.MangaSavedItem
@@ -42,34 +43,44 @@ class MangaRepository @Inject constructor(
     suspend fun popular(
         page: Int,
         disabledIds: Set<String>,
-        allowAdult: Boolean
+        allowAdult: Boolean,
+        preferredLanguage: String = MangaLanguageCatalog.DEFAULT
     ): List<MangaCard> = aggregate(eligibleProviders(disabledIds, allowAdult)) { provider ->
-        provider.popular(page, allowAdult)
+        provider.popular(page, allowAdult, preferredLanguage)
     }
 
     suspend fun latest(
         page: Int,
         disabledIds: Set<String>,
-        allowAdult: Boolean
+        allowAdult: Boolean,
+        preferredLanguage: String = MangaLanguageCatalog.DEFAULT
     ): List<MangaCard> = aggregate(eligibleProviders(disabledIds, allowAdult)) { provider ->
-        provider.latest(page, allowAdult)
+        provider.latest(page, allowAdult, preferredLanguage)
     }
 
     suspend fun search(
         query: String,
         page: Int,
         disabledIds: Set<String>,
-        allowAdult: Boolean
+        allowAdult: Boolean,
+        preferredLanguage: String = MangaLanguageCatalog.DEFAULT
     ): List<MangaCard> {
         val q = query.trim()
         if (q.isEmpty()) return emptyList()
         return aggregate(eligibleProviders(disabledIds, allowAdult)) { provider ->
-            provider.search(q, page, allowAdult)
+            provider.search(q, page, allowAdult, preferredLanguage)
         }
     }
 
-    suspend fun getDetail(card: MangaCard, allowAdult: Boolean): MangaDetail = withContext(Dispatchers.IO) {
-        val cacheKey = "manga_detail:${card.key}"
+    suspend fun getDetail(
+        card: MangaCard,
+        allowAdult: Boolean,
+        preferredLanguage: String = MangaLanguageCatalog.DEFAULT,
+        fallbackIfEmpty: Boolean = true
+    ): MangaDetail = withContext(Dispatchers.IO) {
+        val normalizedLang = MangaLanguageCatalog.normalize(preferredLanguage)
+        val modeTag = if (fallbackIfEmpty) "auto" else "strict"
+        val cacheKey = "manga_detail:${card.key}:$normalizedLang:$modeTag"
         val cachedBlob = cacheDao.get(cacheKey)
         val cached = cachedBlob?.let { blob ->
             runCatching { json.decodeFromString<MangaDetail>(blob.payloadJson) }.getOrNull()
@@ -80,7 +91,7 @@ class MangaRepository @Inject constructor(
         }
         val provider = registry.find(card.providerId)
             ?: error("Unknown manga source: ${card.providerId}")
-        runCatching { provider.getDetail(card, allowAdult) }.fold(
+        runCatching { provider.getDetail(card, allowAdult, normalizedLang, fallbackIfEmpty) }.fold(
             onSuccess = { detail ->
                 cacheDao.put(
                     CachedBlobEntity(

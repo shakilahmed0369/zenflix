@@ -13,6 +13,7 @@ import com.zenflix.core.model.MangaChapter
 import com.zenflix.core.model.MangaDetail
 import com.zenflix.core.model.MangaFormat
 import com.zenflix.core.model.MangaKeyCodec
+import com.zenflix.core.model.MangaLanguageCatalog
 import com.zenflix.core.model.MangaPage
 import com.zenflix.core.model.MangaProgress
 import com.zenflix.core.model.MangaProviderCatalog
@@ -60,6 +61,7 @@ data class MangaBrowseUiState(
     val disabledProviders: Set<String> = emptySet(),
     val allowAdult: Boolean = false,
     val isKidsProfile: Boolean = false,
+    val preferredLanguage: String = MangaLanguageCatalog.DEFAULT,
     val providers: List<MangaSourceOption> = emptyList(),
     val page: Int = 0,
     val canLoadMore: Boolean = true
@@ -98,12 +100,20 @@ class MangaBrowseViewModel @Inject constructor(
                     profileId = profile.id,
                     isKids = profile.isKids,
                     allowAdult = settings.allowAdultMangaSources && !profile.isKids,
-                    disabled = settings.disabledMangaProviders
+                    disabled = settings.disabledMangaProviders,
+                    preferredLanguage = MangaLanguageCatalog.normalize(settings.preferredMangaLanguage)
                 )
             }
                 .distinctUntilChanged()
                 .drop(1)
-                .collect { load(reset = true) }
+                .collect {
+                    load(reset = true)
+                    val q = _uiState.value.searchQuery.trim()
+                    if (q.length >= 2) {
+                        searchJob?.cancel()
+                        searchJob = viewModelScope.launch { performSearch(q) }
+                    }
+                }
         }
     }
 
@@ -115,6 +125,7 @@ class MangaBrowseViewModel @Inject constructor(
             val settings = prefs.settings.first()
             val allowAdult = settings.allowAdultMangaSources && !profile.isKids
             val disabled = settings.disabledMangaProviders
+            val preferredLanguage = MangaLanguageCatalog.normalize(settings.preferredMangaLanguage)
             val options = MangaProviderCatalog.selectableProviders(allowAdult).map { descriptor ->
                 MangaSourceOption(descriptor, descriptor.id !in disabled)
             }
@@ -127,6 +138,7 @@ class MangaBrowseViewModel @Inject constructor(
                     allowAdult = allowAdult,
                     isKidsProfile = profile.isKids,
                     disabledProviders = disabled,
+                    preferredLanguage = preferredLanguage,
                     providers = options
                 )
             }
@@ -145,10 +157,10 @@ class MangaBrowseViewModel @Inject constructor(
             }
             val results = coroutineScope {
                 val popularDeferred = async {
-                    runCatching { mangaRepo.popular(targetPage, disabled, allowAdult) }
+                    runCatching { mangaRepo.popular(targetPage, disabled, allowAdult, preferredLanguage) }
                 }
                 val latestDeferred = async {
-                    runCatching { mangaRepo.latest(targetPage, disabled, allowAdult) }
+                    runCatching { mangaRepo.latest(targetPage, disabled, allowAdult, preferredLanguage) }
                 }
                 popularDeferred.await() to latestDeferred.await()
             }
@@ -232,6 +244,7 @@ class MangaBrowseViewModel @Inject constructor(
         val settings = prefs.settings.first()
         val allowAdult = settings.allowAdultMangaSources && !profile.isKids
         val disabled = settings.disabledMangaProviders
+        val preferredLanguage = MangaLanguageCatalog.normalize(settings.preferredMangaLanguage)
         val options = MangaProviderCatalog.selectableProviders(allowAdult).map { descriptor ->
             MangaSourceOption(descriptor, descriptor.id !in disabled)
         }
@@ -243,6 +256,7 @@ class MangaBrowseViewModel @Inject constructor(
                 allowAdult = allowAdult,
                 isKidsProfile = profile.isKids,
                 disabledProviders = disabled,
+                preferredLanguage = preferredLanguage,
                 providers = options
             )
         }
@@ -257,7 +271,7 @@ class MangaBrowseViewModel @Inject constructor(
             }
             return
         }
-        runCatching { mangaRepo.search(query, 0, disabled, allowAdult) }.fold(
+        runCatching { mangaRepo.search(query, 0, disabled, allowAdult, preferredLanguage) }.fold(
             onSuccess = { results ->
                 _uiState.update {
                     if (it.searchQuery.trim() != query) it
@@ -298,6 +312,13 @@ class MangaBrowseViewModel @Inject constructor(
         }
     }
 
+    fun setPreferredLanguage(languageCode: String) {
+        viewModelScope.launch {
+            val normalized = MangaLanguageCatalog.normalize(languageCode)
+            prefs.updateSettings { it.copy(preferredMangaLanguage = normalized) }
+        }
+    }
+
     fun removeFromContinueReading(mangaKey: String) {
         viewModelScope.launch {
             val profile = profileRepo.getActiveProfileSnapshot()
@@ -316,16 +337,21 @@ class MangaBrowseViewModel @Inject constructor(
         val profileId: String,
         val isKids: Boolean,
         val allowAdult: Boolean,
-        val disabled: Set<String>
+        val disabled: Set<String>,
+        val preferredLanguage: String
     )
 }
 
 data class MangaDetailUiState(
     val isLoading: Boolean = true,
+    val isChaptersLoading: Boolean = false,
     val error: String? = null,
     val detail: MangaDetail? = null,
     val isSaved: Boolean = false,
-    val progress: MangaProgress? = null
+    val progress: MangaProgress? = null,
+    val selectedLanguage: String = MangaLanguageCatalog.DEFAULT,
+    val availableLanguages: List<String> = emptyList(),
+    val languageNotice: String? = null
 )
 
 @HiltViewModel
@@ -358,31 +384,89 @@ class MangaDetailViewModel @Inject constructor(
         }
     }
 
-    fun load() {
+    fun load(languageOverride: String? = null) {
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, error = null) }
+            val isInitial = _uiState.value.detail == null
+            _uiState.update {
+                it.copy(
+                    isLoading = isInitial,
+                    isChaptersLoading = !isInitial,
+                    error = null,
+                    languageNotice = null
+                )
+            }
             if (providerId.isBlank() || sourceId.isBlank()) {
-                _uiState.update { it.copy(isLoading = false, error = "Invalid manga link") }
+                _uiState.update { it.copy(isLoading = false, isChaptersLoading = false, error = "Invalid manga link") }
                 return@launch
             }
             val profile = profileRepo.getActiveProfileSnapshot()
             val settings = prefs.settings.first()
             val allowAdult = settings.allowAdultMangaSources && !profile.isKids
+            val explicitPick = languageOverride != null
+            val savedOverride = prefs.getMangaLanguageOverride(profile.id, mangaKey)
+            val requestedLang = MangaLanguageCatalog.normalize(
+                languageOverride ?: savedOverride ?: settings.preferredMangaLanguage
+            )
+            if (explicitPick) {
+                prefs.setMangaLanguageOverride(profile.id, mangaKey, requestedLang)
+            }
             val placeholder = MangaCard(providerId = providerId, sourceId = sourceId, title = "")
-            runCatching { mangaRepo.getDetail(placeholder, allowAdult) }.fold(
+            val fallbackIfEmpty = !explicitPick
+            runCatching { mangaRepo.getDetail(placeholder, allowAdult, requestedLang, fallbackIfEmpty) }.fold(
                 onSuccess = { detail ->
-                    _uiState.update { it.copy(isLoading = false, detail = detail, error = null) }
+                    val available = (detail.availableLanguages + detail.chapters.map { it.language })
+                        .map { MangaLanguageCatalog.normalize(it) }
+                        .distinct()
+                    val chapterMatch = detail.chapters.any {
+                        MangaLanguageCatalog.matchesPreferred(it.language, requestedLang)
+                    }
+                    val effectiveLang = when {
+                        explicitPick -> requestedLang
+                        MangaLanguageCatalog.isAll(requestedLang) -> MangaLanguageCatalog.ALL
+                        chapterMatch -> requestedLang
+                        available.isNotEmpty() -> MangaLanguageCatalog.ALL
+                        else -> requestedLang
+                    }
+                    val notice = when {
+                        !explicitPick && !MangaLanguageCatalog.isAll(requestedLang) && !chapterMatch && detail.chapters.isNotEmpty() ->
+                            "No readable ${MangaLanguageCatalog.labelOf(requestedLang)} chapters on ${detail.card.providerLabel} — showing all available languages"
+                        explicitPick && !MangaLanguageCatalog.isAll(requestedLang) && detail.chapters.isEmpty() ->
+                            "No readable ${MangaLanguageCatalog.labelOf(requestedLang)} chapters on ${detail.card.providerLabel} (may link externally). Try All or another language."
+                        else -> null
+                    }
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            isChaptersLoading = false,
+                            detail = detail,
+                            error = null,
+                            selectedLanguage = effectiveLang,
+                            availableLanguages = available,
+                            languageNotice = notice
+                        )
+                    }
                 },
                 onFailure = { error ->
                     _uiState.update {
-                        it.copy(isLoading = false, error = error.message ?: "Could not load manga details")
+                        it.copy(
+                            isLoading = false,
+                            isChaptersLoading = false,
+                            error = if (isInitial) (error.message ?: "Could not load manga details") else null,
+                            languageNotice = if (!isInitial) (error.message ?: "Could not switch language") else null
+                        )
                     }
                 }
             )
         }
     }
 
-    fun retry() = load()
+    fun selectLanguage(langCode: String) {
+        val normalized = MangaLanguageCatalog.normalize(langCode)
+        if (_uiState.value.selectedLanguage == normalized && _uiState.value.detail != null && !_uiState.value.isChaptersLoading) return
+        load(languageOverride = normalized)
+    }
+
+    fun retry() = load(languageOverride = _uiState.value.selectedLanguage.takeIf { _uiState.value.detail != null })
 
     fun toggleSaved() {
         val detail = _uiState.value.detail ?: return
@@ -467,13 +551,27 @@ class MangaReaderViewModel @Inject constructor(
             profileId = profile.id
             val settings = prefs.settings.first()
             val allowAdult = settings.allowAdultMangaSources && !profile.isKids
+            val preferredLanguage = MangaLanguageCatalog.normalize(
+                prefs.getMangaLanguageOverride(profile.id, mangaKey) ?: settings.preferredMangaLanguage
+            )
             val placeholder = MangaCard(providerId = providerId, sourceId = sourceId, title = "")
-            val detailResult = runCatching { mangaRepo.getDetail(placeholder, allowAdult) }
-            val detail = detailResult.getOrElse { error ->
+            var detailResult = runCatching { mangaRepo.getDetail(placeholder, allowAdult, preferredLanguage) }
+            var detail = detailResult.getOrElse { error ->
                 _uiState.update {
                     it.copy(isLoading = false, error = error.message ?: "Could not load manga")
                 }
                 return@launch
+            }
+            if (initialChapterSourceId.isNotBlank() &&
+                detail.chapters.none { it.sourceId == initialChapterSourceId } &&
+                !MangaLanguageCatalog.isAll(preferredLanguage)
+            ) {
+                detailResult = runCatching { mangaRepo.getDetail(placeholder, allowAdult, MangaLanguageCatalog.ALL) }
+                detailResult.getOrNull()?.let { expanded ->
+                    if (expanded.chapters.any { it.sourceId == initialChapterSourceId }) {
+                        detail = expanded
+                    }
+                }
             }
             if (detail.chapters.isEmpty()) {
                 _uiState.update {

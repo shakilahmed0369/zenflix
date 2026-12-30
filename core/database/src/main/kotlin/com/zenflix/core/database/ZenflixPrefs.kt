@@ -18,6 +18,7 @@ import com.zenflix.core.model.MangaReaderMode
 import com.zenflix.core.model.PlayerSettingsPrefs
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -57,6 +58,8 @@ class ZenflixPrefs @Inject constructor(
         val RIFT_FIREBASE_API_KEY = stringPreferencesKey("rift_firebase_api_key")
         val DISABLED_MANGA_PROVIDERS = stringSetPreferencesKey("disabled_manga_providers")
         val ALLOW_ADULT_MANGA_SOURCES = booleanPreferencesKey("allow_adult_manga_sources")
+        val PREFERRED_MANGA_LANGUAGE = stringPreferencesKey("preferred_manga_language")
+        val MANGA_LANGUAGE_OVERRIDES = stringSetPreferencesKey("manga_language_overrides")
         val MANGA_READER_MODE = stringPreferencesKey("manga_reader_mode")
         val MANGA_PAGED_RTL = booleanPreferencesKey("manga_paged_rtl")
     }
@@ -106,6 +109,7 @@ class ZenflixPrefs @Inject constructor(
             riftFirebaseApiKey = prefs[Keys.RIFT_FIREBASE_API_KEY] ?: "",
             disabledMangaProviders = prefs[Keys.DISABLED_MANGA_PROVIDERS] ?: emptySet(),
             allowAdultMangaSources = prefs[Keys.ALLOW_ADULT_MANGA_SOURCES] ?: false,
+            preferredMangaLanguage = com.zenflix.core.model.MangaLanguageCatalog.normalize(prefs[Keys.PREFERRED_MANGA_LANGUAGE]),
             mangaReaderMode = MangaReaderMode.fromKey(prefs[Keys.MANGA_READER_MODE]),
             mangaPagedRtl = prefs[Keys.MANGA_PAGED_RTL] ?: false
         )
@@ -113,6 +117,25 @@ class ZenflixPrefs @Inject constructor(
 
     suspend fun setActiveProfileId(profileId: String) {
         context.zenflixDataStore.edit { it[Keys.ACTIVE_PROFILE_ID] = profileId }
+    }
+
+    suspend fun getMangaLanguageOverride(profileId: String, mangaKey: String): String? {
+        val prefix = "$profileId|$mangaKey="
+        val entries = context.zenflixDataStore.data.first()[Keys.MANGA_LANGUAGE_OVERRIDES] ?: emptySet()
+        val raw = entries.firstOrNull { it.startsWith(prefix) }?.removePrefix(prefix)
+        return raw?.takeIf { it.isNotBlank() }?.let { com.zenflix.core.model.MangaLanguageCatalog.normalize(it) }
+    }
+
+    suspend fun setMangaLanguageOverride(profileId: String, mangaKey: String, language: String?) {
+        val prefix = "$profileId|$mangaKey="
+        context.zenflixDataStore.edit { prefs ->
+            val current = prefs[Keys.MANGA_LANGUAGE_OVERRIDES] ?: emptySet()
+            val filtered = current.filterNot { it.startsWith(prefix) }.toMutableSet()
+            if (!language.isNullOrBlank()) {
+                filtered += "$prefix${com.zenflix.core.model.MangaLanguageCatalog.normalize(language)}"
+            }
+            prefs[Keys.MANGA_LANGUAGE_OVERRIDES] = filtered
+        }
     }
 
     suspend fun markUpdateChecked(timestampMs: Long) {
@@ -163,6 +186,7 @@ class ZenflixPrefs @Inject constructor(
                 riftFirebaseApiKey = prefs[Keys.RIFT_FIREBASE_API_KEY] ?: "",
                 disabledMangaProviders = prefs[Keys.DISABLED_MANGA_PROVIDERS] ?: emptySet(),
                 allowAdultMangaSources = prefs[Keys.ALLOW_ADULT_MANGA_SOURCES] ?: false,
+                preferredMangaLanguage = com.zenflix.core.model.MangaLanguageCatalog.normalize(prefs[Keys.PREFERRED_MANGA_LANGUAGE]),
                 mangaReaderMode = MangaReaderMode.fromKey(prefs[Keys.MANGA_READER_MODE]),
                 mangaPagedRtl = prefs[Keys.MANGA_PAGED_RTL] ?: false
             )
@@ -196,6 +220,7 @@ class ZenflixPrefs @Inject constructor(
             prefs[Keys.RIFT_FIREBASE_API_KEY] = next.riftFirebaseApiKey
             prefs[Keys.DISABLED_MANGA_PROVIDERS] = next.disabledMangaProviders
             prefs[Keys.ALLOW_ADULT_MANGA_SOURCES] = next.allowAdultMangaSources
+            prefs[Keys.PREFERRED_MANGA_LANGUAGE] = com.zenflix.core.model.MangaLanguageCatalog.normalize(next.preferredMangaLanguage)
             prefs[Keys.MANGA_READER_MODE] = next.mangaReaderMode.key
             prefs[Keys.MANGA_PAGED_RTL] = next.mangaPagedRtl
         }

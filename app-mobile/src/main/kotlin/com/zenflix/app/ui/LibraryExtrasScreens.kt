@@ -65,6 +65,7 @@ import com.zenflix.core.model.AnimeProviderCatalog
 import com.zenflix.core.model.DownloadStatus
 import com.zenflix.core.model.LibraryFolder
 import com.zenflix.core.model.LiteGraphicsMode
+import com.zenflix.core.model.MangaLanguageCatalog
 import com.zenflix.core.model.UserProfile
 import com.zenflix.core.network.ImageUrlResolver
 import com.zenflix.core.ui.components.BadgePill
@@ -426,6 +427,21 @@ fun MobileSettingsScreen(
                     }
                     OutlinedButton(onClick = { showAnimeTokensDialog = true }, modifier = Modifier.weight(1f)) {
                         Text("Kartoons / Rift Keys", color = Color.White, fontSize = 12.sp)
+                    }
+                }
+            }
+            item {
+                Text("Comic Reading Language", color = ZenflixColors.Secondary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                Spacer(Modifier.height(6.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(MangaLanguageCatalog.options, key = { it.code }) { opt ->
+                        ZenflixFilterPill(
+                            label = opt.label,
+                            selected = MangaLanguageCatalog.normalize(state.settings.preferredMangaLanguage) == opt.code,
+                            onClick = {
+                                vm.updateSettings { it.copy(preferredMangaLanguage = opt.code) }
+                            }
+                        )
                     }
                 }
             }

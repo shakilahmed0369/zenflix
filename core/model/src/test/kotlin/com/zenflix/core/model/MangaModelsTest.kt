@@ -73,4 +73,31 @@ class MangaModelsTest {
         assertNull(MangaKeyCodec.decode("abc"))
         assertNull(MangaKeyCodec.decode("zz"))
     }
+
+    @Test
+    fun mangaLanguageCatalogHandlesMultiLanguageQueryAndLabels() {
+        assertEquals("en", MangaLanguageCatalog.normalize(null))
+        assertEquals("en", MangaLanguageCatalog.normalize("  "))
+        assertEquals("es", MangaLanguageCatalog.normalize(" ES "))
+
+        assertTrue(MangaLanguageCatalog.isAll("all"))
+        assertTrue(MangaLanguageCatalog.isAll("multi"))
+        assertFalse(MangaLanguageCatalog.isAll("en"))
+
+        assertEquals(emptyList<String>(), MangaLanguageCatalog.apiQueryCodes("all"))
+        assertEquals(listOf("es", "es-la"), MangaLanguageCatalog.apiQueryCodes("es"))
+        assertEquals(listOf("pt-br", "pt"), MangaLanguageCatalog.apiQueryCodes("pt-br"))
+        assertEquals(listOf("fr"), MangaLanguageCatalog.apiQueryCodes("fr"))
+
+        assertTrue(MangaLanguageCatalog.matchesPreferred("es-la", "es"))
+        assertTrue(MangaLanguageCatalog.matchesPreferred("fr", "all"))
+        assertFalse(MangaLanguageCatalog.matchesPreferred("fr", "en"))
+
+        assertEquals("Spanish", MangaLanguageCatalog.labelOf("es"))
+        assertEquals("Spanish (LA)", MangaLanguageCatalog.labelOf("es-la"))
+        assertEquals("Georgian", MangaLanguageCatalog.labelOf("ka"))
+        assertEquals("Hebrew", MangaLanguageCatalog.labelOf("he"))
+        assertEquals("All Languages", MangaLanguageCatalog.labelOf("all"))
+        assertEquals("PT-BR", MangaLanguageCatalog.shortCode("pt-br"))
+    }
 }

@@ -93,12 +93,14 @@ import com.zenflix.core.model.MangaCard
 import com.zenflix.core.model.MangaChapter
 import com.zenflix.core.model.MangaDetail
 import com.zenflix.core.model.MangaFormat
+import com.zenflix.core.model.MangaLanguageCatalog
 import com.zenflix.core.model.MangaPage
 import com.zenflix.core.model.MangaProgress
 import com.zenflix.core.model.MangaReaderMode
 import com.zenflix.core.model.MangaSavedItem
 import com.zenflix.core.model.MangaSourceKind
 import com.zenflix.core.ui.components.BadgePill
+import com.zenflix.core.ui.components.ZenflixFilterPill
 import com.zenflix.core.ui.components.zenflixGlass
 import com.zenflix.core.ui.icons.ZenflixIcons
 import com.zenflix.core.ui.theme.LocalBottomOverlayPadding
@@ -300,8 +302,11 @@ fun MobileMangaHomeScreen(
                         BadgePill("KIDS", containerColor = ZenflixColors.Secondary, textColor = Color.Black)
                     }
                 }
+                val langTag = if (MangaLanguageCatalog.normalize(state.preferredLanguage) != MangaLanguageCatalog.DEFAULT) {
+                    " · ${MangaLanguageCatalog.labelOf(state.preferredLanguage)}"
+                } else ""
                 Text(
-                    text = "Manga · Manhwa · Manhua across ${state.providers.count { it.enabled }} sources",
+                    text = "Manga · Manhwa · Manhua across ${state.providers.count { it.enabled }} sources$langTag",
                     color = ZenflixColors.OnSurfaceMuted,
                     fontSize = 12.sp,
                     maxLines = 1,
@@ -353,7 +358,8 @@ fun MobileMangaHomeScreen(
             state = state,
             onDismiss = { showSources = false },
             onToggleProvider = vm::toggleProvider,
-            onSetAllowAdult = vm::setAllowAdult
+            onSetAllowAdult = vm::setAllowAdult,
+            onSelectLanguage = vm::setPreferredLanguage
         )
     }
 }
@@ -850,7 +856,8 @@ private fun MangaSourcesSheet(
     state: MangaBrowseUiState,
     onDismiss: () -> Unit,
     onToggleProvider: (String) -> Unit,
-    onSetAllowAdult: (Boolean) -> Unit
+    onSetAllowAdult: (Boolean) -> Unit,
+    onSelectLanguage: (String) -> Unit
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -863,6 +870,31 @@ private fun MangaSourcesSheet(
                 .padding(start = 20.dp, end = 20.dp, bottom = 20.dp)
                 .navigationBarsPadding()
         ) {
+            Text(
+                text = "Reading Language",
+                color = ZenflixColors.OnSurface,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = "Applies to multi-language sources (MangaDex). Other sources are English-only.",
+                color = ZenflixColors.OnSurfaceMuted,
+                fontSize = 11.sp,
+                modifier = Modifier.padding(top = 3.dp, bottom = 10.dp)
+            )
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                items(MangaLanguageCatalog.options, key = { it.code }) { opt ->
+                    ZenflixFilterPill(
+                        label = opt.label,
+                        selected = MangaLanguageCatalog.normalize(state.preferredLanguage) == opt.code,
+                        onClick = { onSelectLanguage(opt.code) }
+                    )
+                }
+            }
+            HorizontalDivider(color = ZenflixColors.Divider, modifier = Modifier.padding(vertical = 12.dp))
             Text(
                 text = "Manga Sources",
                 color = ZenflixColors.OnSurface,
@@ -1018,7 +1050,8 @@ fun MobileMangaDetailScreen(
                     detail = state.detail!!,
                     onReadChapter = onReadChapter,
                     onToggleSaved = vm::toggleSaved,
-                    onClearProgress = vm::clearProgress
+                    onClearProgress = vm::clearProgress,
+                    onSelectLanguage = vm::selectLanguage
                 )
             }
         }
@@ -1031,7 +1064,8 @@ private fun MangaDetailContent(
     detail: MangaDetail,
     onReadChapter: (String) -> Unit,
     onToggleSaved: () -> Unit,
-    onClearProgress: () -> Unit
+    onClearProgress: () -> Unit,
+    onSelectLanguage: (String) -> Unit
 ) {
     var expanded by rememberSaveable(detail.card.key) { mutableStateOf(false) }
     var newestFirst by rememberSaveable { mutableStateOf(true) }
@@ -1229,19 +1263,91 @@ private fun MangaDetailContent(
                     }
                 }
 
+                Column(modifier = Modifier.padding(top = 14.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Language",
+                            color = ZenflixColors.OnSurface,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        if (state.availableLanguages.size <= 1) {
+                            Text(
+                                text = "Only ${MangaLanguageCatalog.labelOf(state.availableLanguages.firstOrNull() ?: MangaLanguageCatalog.DEFAULT)} from ${detail.card.providerLabel}",
+                                color = ZenflixColors.OnSurfaceMuted,
+                                fontSize = 11.sp
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    if (state.availableLanguages.size > 1) {
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            item(key = "lang_all") {
+                                ZenflixFilterPill(
+                                    label = "All",
+                                    selected = MangaLanguageCatalog.isAll(state.selectedLanguage),
+                                    onClick = { onSelectLanguage(MangaLanguageCatalog.ALL) }
+                                )
+                            }
+                            items(state.availableLanguages, key = { "lang_$it" }) { langCode ->
+                                ZenflixFilterPill(
+                                    label = MangaLanguageCatalog.labelOf(langCode),
+                                    selected = state.selectedLanguage.equals(langCode, ignoreCase = true),
+                                    onClick = { onSelectLanguage(langCode) }
+                                )
+                            }
+                        }
+                    } else {
+                        val singleCode = state.availableLanguages.firstOrNull() ?: MangaLanguageCatalog.DEFAULT
+                        ZenflixFilterPill(
+                            label = MangaLanguageCatalog.labelOf(singleCode),
+                            selected = true,
+                            onClick = {}
+                        )
+                    }
+                    state.languageNotice?.let { notice ->
+                        Text(
+                            text = notice,
+                            color = ZenflixColors.Gold,
+                            fontSize = 11.sp,
+                            lineHeight = 15.sp,
+                            modifier = Modifier.padding(top = 6.dp)
+                        )
+                    }
+                }
+
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 10.dp),
+                        .padding(top = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text(
-                        text = "Chapters (${detail.chapters.size})",
-                        color = ZenflixColors.OnSurface,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "Chapters (${detail.chapters.size})",
+                            color = ZenflixColors.OnSurface,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        if (state.isChaptersLoading) {
+                            CircularProgressIndicator(
+                                color = ZenflixColors.Secondary,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
+                    }
                     TextButton(onClick = { newestFirst = !newestFirst }) {
                         Text(
                             text = if (newestFirst) "Newest first" else "Oldest first",
@@ -1256,18 +1362,21 @@ private fun MangaDetailContent(
         if (detail.chapters.isEmpty()) {
             item(key = "no_chapters") {
                 Text(
-                    text = "No chapters available from this source.",
+                    text = state.languageNotice ?: "No chapters available from this source.",
                     color = ZenflixColors.OnSurfaceMuted,
                     fontSize = 13.sp,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
                 )
             }
         } else {
+            val showLangTags = MangaLanguageCatalog.isAll(state.selectedLanguage) ||
+                state.availableLanguages.any { !it.equals(MangaLanguageCatalog.DEFAULT, ignoreCase = true) }
             items(orderedChapters, key = { it.key }) { chapter ->
                 MangaChapterRow(
                     chapter = chapter,
                     progress = state.progress?.takeIf { it.chapterId == chapter.sourceId },
                     providerLabel = detail.card.providerLabel,
+                    showLanguageTag = showLangTags,
                     onClick = { onReadChapter(chapter.sourceId) }
                 )
             }
@@ -1280,6 +1389,7 @@ private fun MangaChapterRow(
     chapter: MangaChapter,
     progress: MangaProgress?,
     providerLabel: String,
+    showLanguageTag: Boolean,
     onClick: () -> Unit
 ) {
     val current = progress != null
@@ -1300,6 +1410,9 @@ private fun MangaChapterRow(
                 overflow = TextOverflow.Ellipsis
             )
             val meta = buildList {
+                if (showLanguageTag) {
+                    add(MangaLanguageCatalog.shortCode(chapter.language))
+                }
                 chapter.scanlationGroup?.takeIf { it.isNotBlank() }?.let { add(it) }
                 chapter.pageCount?.takeIf { it > 0 }?.let { add("$it pages") }
                 formatChapterDate(chapter.publishedAt)?.let { add(it) }

@@ -122,6 +122,7 @@ data class PlayerSettingsPrefs(
     val riftFirebaseApiKey: String = "",
     val disabledMangaProviders: Set<String> = emptySet(),
     val allowAdultMangaSources: Boolean = false,
+    val preferredMangaLanguage: String = "en",
     val mangaReaderMode: MangaReaderMode = MangaReaderMode.AUTO,
     val mangaPagedRtl: Boolean = false
 )

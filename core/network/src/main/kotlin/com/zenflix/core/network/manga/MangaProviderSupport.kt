@@ -29,11 +29,30 @@ interface MangaSourceProvider {
 
     suspend fun popular(page: Int, allowAdult: Boolean): List<MangaCard> = emptyList()
 
+    suspend fun popular(page: Int, allowAdult: Boolean, preferredLanguage: String): List<MangaCard> =
+        popular(page, allowAdult)
+
     suspend fun latest(page: Int, allowAdult: Boolean): List<MangaCard> = emptyList()
+
+    suspend fun latest(page: Int, allowAdult: Boolean, preferredLanguage: String): List<MangaCard> =
+        latest(page, allowAdult)
 
     suspend fun search(query: String, page: Int, allowAdult: Boolean): List<MangaCard> = emptyList()
 
+    suspend fun search(query: String, page: Int, allowAdult: Boolean, preferredLanguage: String): List<MangaCard> =
+        search(query, page, allowAdult)
+
     suspend fun getDetail(card: MangaCard, allowAdult: Boolean): MangaDetail
+
+    suspend fun getDetail(card: MangaCard, allowAdult: Boolean, preferredLanguage: String): MangaDetail =
+        getDetail(card, allowAdult)
+
+    suspend fun getDetail(
+        card: MangaCard,
+        allowAdult: Boolean,
+        preferredLanguage: String,
+        fallbackIfEmpty: Boolean
+    ): MangaDetail = getDetail(card, allowAdult, preferredLanguage)
 
     suspend fun getPages(chapter: MangaChapter): MangaChapterPages
 }

@@ -216,6 +216,127 @@ class MangaProvidersTest {
     }
 
     @Test
+    fun mangadexMultiLanguageFiltersAndFallsBackWhenPreferredHasNoChapters() = runTest {
+        val provider = MangaDexProvider(client, json)
+        provider.baseUrl = baseUrl()
+
+        enqueueJson(
+            """
+            {
+              "data": [
+                {
+                  "id": "m-es",
+                  "type": "manga",
+                  "attributes": {
+                    "title": {"en": "Leveling", "es": "Subiendo de Nivel"},
+                    "originalLanguage": "ko",
+                    "status": "ongoing",
+                    "year": 2020,
+                    "tags": []
+                  },
+                  "relationships": []
+                }
+              ]
+            }
+            """.trimIndent()
+        )
+        val esCards = provider.popular(page = 0, allowAdult = false, preferredLanguage = "es")
+        assertEquals(1, esCards.size)
+        assertEquals("Subiendo de Nivel", esCards[0].title)
+        val popReq = server.takeRequest().path.orEmpty()
+        assertTrue(popReq.contains("availableTranslatedLanguage%5B%5D=es"))
+        assertTrue(popReq.contains("availableTranslatedLanguage%5B%5D=es-la"))
+
+        // Detail with preferredLanguage = "de" returns empty feed first, then automatically falls back to all languages
+        enqueueJson(
+            """
+            {
+              "data": {
+                "id": "m-es",
+                "type": "manga",
+                "attributes": {
+                  "title": {"en": "Leveling", "es": "Subiendo de Nivel"},
+                  "description": {"en": "English desc", "es": "Desc ES"},
+                  "originalLanguage": "ko",
+                  "status": "ongoing",
+                  "year": 2020,
+                  "availableTranslatedLanguages": ["en", "fr"],
+                  "tags": []
+                },
+                "relationships": []
+              }
+            }
+            """.trimIndent()
+        )
+        enqueueJson("""{"data": []}""")
+        enqueueJson(
+            """
+            {
+              "data": [
+                {
+                  "id": "ch-fr",
+                  "type": "chapter",
+                  "attributes": {
+                    "chapter": "1",
+                    "title": "Debut",
+                    "translatedLanguage": "fr",
+                    "externalUrl": null,
+                    "pages": 12
+                  },
+                  "relationships": []
+                }
+              ]
+            }
+            """.trimIndent()
+        )
+
+        val detail = provider.getDetail(
+            MangaCard(providerId = "mangadex", sourceId = "m-es", title = "Leveling"),
+            allowAdult = false,
+            preferredLanguage = "de"
+        )
+        assertEquals(1, detail.chapters.size)
+        assertEquals("fr", detail.chapters[0].language)
+        assertEquals(listOf("en", "fr"), detail.availableLanguages)
+
+        server.takeRequest() // detail
+        val firstFeed = server.takeRequest().path.orEmpty()
+        assertTrue(firstFeed.contains("translatedLanguage%5B%5D=de"))
+        val fallbackFeed = server.takeRequest().path.orEmpty()
+        assertFalse(fallbackFeed.contains("translatedLanguage%5B%5D="))
+
+        // Explicit strict pick (fallbackIfEmpty = false) does not fall back when selected language is empty
+        enqueueJson(
+            """
+            {
+              "data": {
+                "id": "m-es",
+                "type": "manga",
+                "attributes": {
+                  "title": {"en": "Leveling"},
+                  "originalLanguage": "ko",
+                  "availableTranslatedLanguages": ["de", "fr"],
+                  "tags": []
+                },
+                "relationships": []
+              }
+            }
+            """.trimIndent()
+        )
+        enqueueJson("""{"data": []}""")
+        val strictDetail = provider.getDetail(
+            MangaCard(providerId = "mangadex", sourceId = "m-es", title = "Leveling"),
+            allowAdult = false,
+            preferredLanguage = "de",
+            fallbackIfEmpty = false
+        )
+        assertTrue(strictDetail.chapters.isEmpty())
+        assertEquals(listOf("de", "fr"), strictDetail.availableLanguages)
+        server.takeRequest()
+        assertTrue(server.takeRequest().path.orEmpty().contains("translatedLanguage%5B%5D=de"))
+    }
+
+    @Test
     fun mangadexPagesUsesAtHomeServerAndFallsBackToDataSaver() = runTest {
         val provider = MangaDexProvider(client, json)
         provider.baseUrl = baseUrl()

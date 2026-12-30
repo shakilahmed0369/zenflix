@@ -1,6 +1,7 @@
 package com.zenflix.core.model
 
 import kotlinx.serialization.Serializable
+import java.util.Locale
 
 @Serializable
 enum class MangaSourceKind {
@@ -70,7 +71,8 @@ data class MangaChapter(
     val numberLabel: String = "",
     val publishedAt: Long? = null,
     val pageCount: Int? = null,
-    val scanlationGroup: String? = null
+    val scanlationGroup: String? = null,
+    val language: String = "en"
 ) {
     val key: String get() = "$providerId:$sourceId"
 }
@@ -103,7 +105,8 @@ data class MangaDetail(
     val year: Int? = null,
     val rating: Double? = null,
     val chapters: List<MangaChapter> = emptyList(),
-    val related: List<MangaCard> = emptyList()
+    val related: List<MangaCard> = emptyList(),
+    val availableLanguages: List<String> = emptyList()
 )
 
 @Serializable
@@ -254,4 +257,100 @@ object MangaProviderCatalog {
         "ja" -> MangaFormat.MANGA
         else -> MangaFormat.UNKNOWN
     }
+}
+
+@Serializable
+data class MangaLanguageOption(
+    val code: String,
+    val label: String
+)
+
+object MangaLanguageCatalog {
+    const val ALL = "all"
+    const val DEFAULT = "en"
+
+    val options: List<MangaLanguageOption> = listOf(
+        MangaLanguageOption("en", "English"),
+        MangaLanguageOption(ALL, "All Languages"),
+        MangaLanguageOption("es", "Spanish"),
+        MangaLanguageOption("fr", "French"),
+        MangaLanguageOption("pt-br", "Portuguese (BR)"),
+        MangaLanguageOption("ja", "Japanese"),
+        MangaLanguageOption("ko", "Korean"),
+        MangaLanguageOption("zh", "Chinese"),
+        MangaLanguageOption("id", "Indonesian"),
+        MangaLanguageOption("de", "German"),
+        MangaLanguageOption("it", "Italian"),
+        MangaLanguageOption("ru", "Russian"),
+        MangaLanguageOption("ar", "Arabic"),
+        MangaLanguageOption("tr", "Turkish")
+    )
+
+    private val extraLabels = mapOf(
+        "es-la" to "Spanish (LA)",
+        "pt" to "Portuguese",
+        "zh-hk" to "Chinese (HK)",
+        "zh-ro" to "Chinese (Rom.)",
+        "ja-ro" to "Japanese (Rom.)",
+        "ko-ro" to "Korean (Rom.)",
+        "vi" to "Vietnamese",
+        "th" to "Thai",
+        "pl" to "Polish",
+        "uk" to "Ukrainian"
+    )
+
+    fun normalize(code: String?): String {
+        val cleaned = code?.trim()?.lowercase().orEmpty()
+        return cleaned.ifBlank { DEFAULT }
+    }
+
+    fun isAll(code: String?): Boolean =
+        normalize(code).let { it == ALL || it == "multi" }
+
+    fun apiQueryCodes(preferredLanguage: String?): List<String> {
+        val norm = normalize(preferredLanguage)
+        if (isAll(norm)) return emptyList()
+        return when (norm) {
+            "es" -> listOf("es", "es-la")
+            "pt", "pt-br" -> listOf("pt-br", "pt")
+            "zh" -> listOf("zh", "zh-hk")
+            else -> listOf(norm)
+        }
+    }
+
+    fun localizationPriority(preferredLanguage: String?): List<String> {
+        val norm = normalize(preferredLanguage)
+        if (isAll(norm)) return listOf("en", "en-us")
+        return when (norm) {
+            "en" -> listOf("en", "en-us")
+            "es" -> listOf("es", "es-la", "en", "en-us")
+            "pt", "pt-br" -> listOf("pt-br", "pt", "en", "en-us")
+            "zh" -> listOf("zh", "zh-hk", "en", "en-us")
+            else -> listOf(norm, "en", "en-us")
+        }
+    }
+
+    fun matchesPreferred(chapterLanguage: String?, preferredLanguage: String?): Boolean {
+        if (isAll(preferredLanguage)) return true
+        val chapterNorm = normalize(chapterLanguage)
+        val targets = apiQueryCodes(preferredLanguage)
+        return chapterNorm in targets || targets.any { chapterNorm.startsWith("$it-") }
+    }
+
+    fun labelOf(code: String?): String {
+        val norm = normalize(code)
+        options.firstOrNull { it.code == norm }?.let { return it.label }
+        extraLabels[norm]?.let { return it }
+        val base = norm.substringBefore('-')
+        val region = norm.substringAfter('-', "")
+        val display = runCatching {
+            Locale.forLanguageTag(base).getDisplayLanguage(Locale.ENGLISH)
+        }.getOrNull()?.takeIf { it.isNotBlank() && !it.equals(base, ignoreCase = true) }
+        if (display != null) {
+            return if (region.isNotBlank()) "$display (${region.uppercase()})" else display
+        }
+        return norm.uppercase()
+    }
+
+    fun shortCode(code: String?): String = normalize(code).uppercase()
 }

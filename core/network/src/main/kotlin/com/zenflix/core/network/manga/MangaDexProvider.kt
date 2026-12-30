@@ -4,6 +4,7 @@ import com.zenflix.core.model.MangaCard
 import com.zenflix.core.model.MangaChapter
 import com.zenflix.core.model.MangaChapterPages
 import com.zenflix.core.model.MangaDetail
+import com.zenflix.core.model.MangaLanguageCatalog
 import com.zenflix.core.model.MangaPage
 import com.zenflix.core.model.MangaProviderCatalog
 import com.zenflix.core.network.di.MangaOkHttp
@@ -35,19 +36,34 @@ class MangaDexProvider @Inject constructor(
     )
 
     override suspend fun popular(page: Int, allowAdult: Boolean): List<MangaCard> =
-        fetchList(page, allowAdult, "order%5BfollowedCount%5D=desc")
+        popular(page, allowAdult, MangaLanguageCatalog.DEFAULT)
+
+    override suspend fun popular(page: Int, allowAdult: Boolean, preferredLanguage: String): List<MangaCard> =
+        fetchList(page, allowAdult, "order%5BfollowedCount%5D=desc", preferredLanguage)
 
     override suspend fun latest(page: Int, allowAdult: Boolean): List<MangaCard> =
-        fetchList(page, allowAdult, "order%5BlatestUploadedChapter%5D=desc")
+        latest(page, allowAdult, MangaLanguageCatalog.DEFAULT)
+
+    override suspend fun latest(page: Int, allowAdult: Boolean, preferredLanguage: String): List<MangaCard> =
+        fetchList(page, allowAdult, "order%5BlatestUploadedChapter%5D=desc", preferredLanguage)
 
     override suspend fun search(query: String, page: Int, allowAdult: Boolean): List<MangaCard> =
+        search(query, page, allowAdult, MangaLanguageCatalog.DEFAULT)
+
+    override suspend fun search(query: String, page: Int, allowAdult: Boolean, preferredLanguage: String): List<MangaCard> =
         fetchList(
             page = page,
             allowAdult = allowAdult,
-            extra = "title=${MangaHttp.enc(query)}&order%5Brelevance%5D=desc"
+            extra = "title=${MangaHttp.enc(query)}&order%5Brelevance%5D=desc",
+            preferredLanguage = preferredLanguage
         )
 
-    private suspend fun fetchList(page: Int, allowAdult: Boolean, extra: String): List<MangaCard> =
+    private suspend fun fetchList(
+        page: Int,
+        allowAdult: Boolean,
+        extra: String,
+        preferredLanguage: String
+    ): List<MangaCard> =
         onIo {
             val ratings = buildString {
                 append("contentRating%5B%5D=safe&contentRating%5B%5D=suggestive")
@@ -55,6 +71,8 @@ class MangaDexProvider @Inject constructor(
                     append("&contentRating%5B%5D=erotica&contentRating%5B%5D=pornographic")
                 }
             }
+            val langQuery = MangaLanguageCatalog.apiQueryCodes(preferredLanguage)
+                .joinToString("&") { "availableTranslatedLanguage%5B%5D=${MangaHttp.enc(it)}" }
             val url = buildString {
                 append(baseUrl)
                 append("/manga?limit=").append(PAGE_SIZE)
@@ -62,19 +80,31 @@ class MangaDexProvider @Inject constructor(
                 append("&includes%5B%5D=cover_art&includes%5B%5D=author")
                 append("&hasAvailableChapters=true&")
                 append(ratings)
+                if (langQuery.isNotBlank()) append("&").append(langQuery)
                 if (extra.isNotBlank()) append("&").append(extra)
             }
             val root = MangaHttp.getJson(client, json, url, apiHeaders, MangaHttp.API_UA).asObj()
-            root.arr("data")?.mapNotNull { parseCard(it.asObj()) }.orEmpty()
+            root.arr("data")?.mapNotNull { parseCard(it.asObj(), preferredLanguage) }.orEmpty()
         }
 
-    override suspend fun getDetail(card: MangaCard, allowAdult: Boolean): MangaDetail = onIo {
+    override suspend fun getDetail(card: MangaCard, allowAdult: Boolean): MangaDetail =
+        getDetail(card, allowAdult, MangaLanguageCatalog.DEFAULT, fallbackIfEmpty = true)
+
+    override suspend fun getDetail(card: MangaCard, allowAdult: Boolean, preferredLanguage: String): MangaDetail =
+        getDetail(card, allowAdult, preferredLanguage, fallbackIfEmpty = true)
+
+    override suspend fun getDetail(
+        card: MangaCard,
+        allowAdult: Boolean,
+        preferredLanguage: String,
+        fallbackIfEmpty: Boolean
+    ): MangaDetail = onIo {
         val detailUrl = "$baseUrl/manga/${card.sourceId}" +
             "?includes%5B%5D=cover_art&includes%5B%5D=author&includes%5B%5D=artist"
         val detailRoot = MangaHttp.getJson(client, json, detailUrl, apiHeaders, MangaHttp.API_UA).asObj()
         val data = detailRoot.obj("data") ?: error("MangaDex title not found")
         val attrs = data.obj("attributes") ?: error("MangaDex title metadata missing")
-        val parsedCard = parseCard(data) ?: card
+        val parsedCard = parseCard(data, preferredLanguage) ?: card
 
         val ratings = buildString {
             append("contentRating%5B%5D=safe&contentRating%5B%5D=suggestive")
@@ -82,23 +112,45 @@ class MangaDexProvider @Inject constructor(
                 append("&contentRating%5B%5D=erotica&contentRating%5B%5D=pornographic")
             }
         }
-        val feedUrl = "$baseUrl/manga/${card.sourceId}/feed" +
-            "?limit=500&translatedLanguage%5B%5D=en&order%5Bchapter%5D=asc&order%5Bvolume%5D=asc" +
-            "&includes%5B%5D=scanlation_group&$ratings"
-        val feedRoot = MangaHttp.getJson(client, json, feedUrl, apiHeaders, MangaHttp.API_UA).asObj()
-        val chapters = feedRoot.arr("data")
-            ?.mapNotNull { parseChapter(it.asObj()) }
-            .orEmpty()
-            .sortedWith(
-                compareBy<MangaChapter>(
-                    { it.number ?: Double.MAX_VALUE },
-                    { it.publishedAt ?: Long.MAX_VALUE },
-                    { it.title }
-                )
-            )
+        val langCodes = MangaLanguageCatalog.apiQueryCodes(preferredLanguage)
+        suspend fun fetchChapters(filterLangs: List<String>): List<MangaChapter> {
+            val langQuery = filterLangs.joinToString("&") { "translatedLanguage%5B%5D=${MangaHttp.enc(it)}" }
+            val feedUrl = buildString {
+                append("$baseUrl/manga/${card.sourceId}/feed?limit=500")
+                if (langQuery.isNotBlank()) append("&").append(langQuery)
+                append("&order%5Bchapter%5D=asc&order%5Bvolume%5D=asc&includes%5B%5D=scanlation_group&")
+                append(ratings)
+            }
+            val feedRoot = MangaHttp.getJson(client, json, feedUrl, apiHeaders, MangaHttp.API_UA).asObj()
+            return feedRoot.arr("data")
+                ?.mapNotNull { parseChapter(it.asObj()) }
+                .orEmpty()
+        }
 
-        val tags = parseTags(attrs)
-        val description = localized(attrs.obj("description")).orEmpty()
+        // Prefer the requested language(s) so large series aren't truncated, and fall back to all
+        // languages automatically when the selected language has zero chapters and fallback is enabled.
+        val primaryChapters = fetchChapters(langCodes)
+        val rawChapters = if (fallbackIfEmpty && primaryChapters.isEmpty() && langCodes.isNotEmpty()) {
+            fetchChapters(emptyList())
+        } else {
+            primaryChapters
+        }
+        val chapters = rawChapters.sortedWith(
+            compareBy<MangaChapter>(
+                { it.number ?: Double.MAX_VALUE },
+                { it.publishedAt ?: Long.MAX_VALUE },
+                { it.title }
+            )
+        )
+
+        val tags = parseTags(attrs, preferredLanguage)
+        val description = localized(attrs.obj("description"), preferredLanguage).orEmpty()
+        val availableFromAttrs = attrs.arr("availableTranslatedLanguages")
+            ?.mapNotNull { it.textValue()?.trim()?.lowercase()?.takeIf(String::isNotBlank) }
+            .orEmpty()
+        val availableLanguages = (availableFromAttrs + chapters.map { it.language.lowercase() })
+            .filter { it.isNotBlank() }
+            .distinct()
         MangaDetail(
             card = parsedCard,
             description = description,
@@ -109,7 +161,8 @@ class MangaDexProvider @Inject constructor(
             format = parsedCard.format,
             year = attrs.int("year") ?: parsedCard.year,
             rating = parsedCard.rating,
-            chapters = chapters
+            chapters = chapters,
+            availableLanguages = availableLanguages
         )
     }
 
@@ -129,10 +182,10 @@ class MangaDexProvider @Inject constructor(
         )
     }
 
-    private fun parseCard(obj: JsonObject?): MangaCard? {
+    private fun parseCard(obj: JsonObject?, preferredLanguage: String): MangaCard? {
         val mangaId = obj.str("id") ?: return null
         val attrs = obj.obj("attributes") ?: return null
-        val title = extractTitle(attrs) ?: return null
+        val title = extractTitle(attrs, preferredLanguage) ?: return null
         var coverFile: String? = null
         var author: String? = null
         (obj?.get("relationships") as? JsonArray)?.forEach { relEl ->
@@ -153,7 +206,7 @@ class MangaDexProvider @Inject constructor(
             status = attrs.str("status"),
             format = MangaProviderCatalog.formatFromOriginalLanguage(attrs.str("originalLanguage")),
             year = attrs.int("year"),
-            tags = parseTags(attrs)
+            tags = parseTags(attrs, preferredLanguage)
         )
     }
 
@@ -174,6 +227,7 @@ class MangaDexProvider @Inject constructor(
             ?.asObj()
             ?.obj("attributes")
             ?.str("name")
+        val language = attrs.str("translatedLanguage")?.trim()?.lowercase()?.takeIf { it.isNotBlank() } ?: "en"
         return MangaChapter(
             providerId = id,
             sourceId = chapterId,
@@ -182,7 +236,8 @@ class MangaDexProvider @Inject constructor(
             numberLabel = numberLabel,
             publishedAt = MangaParse.isoMillis(attrs.str("publishAt") ?: attrs.str("readableAt")),
             pageCount = attrs.int("pages"),
-            scanlationGroup = group
+            scanlationGroup = group,
+            language = language
         )
     }
 
@@ -195,28 +250,34 @@ class MangaDexProvider @Inject constructor(
             ?.takeIf { it.isNotEmpty() }
             ?.joinToString(", ")
 
-    private fun extractTitle(attrs: JsonObject): String? {
-        localized(attrs.obj("title"))?.let { return it }
+    private fun extractTitle(attrs: JsonObject, preferredLanguage: String): String? {
+        localized(attrs.obj("title"), preferredLanguage)?.let { return it }
         val altTitles = attrs["altTitles"] as? JsonArray
+        for (lang in MangaLanguageCatalog.localizationPriority(preferredLanguage)) {
+            altTitles?.forEach { alt ->
+                (alt as? JsonObject)?.str(lang)?.let { return it }
+            }
+        }
         altTitles?.forEach { alt ->
-            localized(alt as? JsonObject)?.let { return it }
+            localized(alt as? JsonObject, preferredLanguage)?.let { return it }
         }
         return null
     }
 
-    private fun localized(map: JsonObject?): String? {
+    private fun localized(map: JsonObject?, preferredLanguage: String): String? {
         if (map == null) return null
-        map.str("en")?.let { return it }
-        map.str("en-US")?.let { return it }
+        for (lang in MangaLanguageCatalog.localizationPriority(preferredLanguage)) {
+            map.str(lang)?.let { return it }
+        }
         map.values.forEach { value -> value.textValue()?.let { return it } }
         return null
     }
 
-    private fun parseTags(attrs: JsonObject?): List<String> {
+    private fun parseTags(attrs: JsonObject?, preferredLanguage: String): List<String> {
         val tags = attrs?.get("tags") as? JsonArray ?: return emptyList()
         return tags.mapNotNull { tagEl ->
             val attrsObj = tagEl.asObj()?.obj("attributes") ?: return@mapNotNull null
-            localized(attrsObj.obj("name"))
+            localized(attrsObj.obj("name"), preferredLanguage)
         }.distinct()
     }
 
