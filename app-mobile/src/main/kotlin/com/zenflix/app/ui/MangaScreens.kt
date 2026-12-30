@@ -70,6 +70,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -121,6 +122,7 @@ import com.zenflix.core.ui.icons.ZenflixIcons
 import com.zenflix.core.ui.theme.LocalBottomOverlayPadding
 import com.zenflix.core.ui.theme.LocalLiteMode
 import com.zenflix.core.ui.theme.ZenflixColors
+import com.zenflix.core.ui.theme.ZenflixTypography
 import com.zenflix.core.ui.vm.MangaBrowseUiState
 import com.zenflix.core.ui.vm.MangaBrowseViewModel
 import com.zenflix.core.ui.vm.MangaDetailUiState
@@ -203,31 +205,34 @@ internal fun MangaPosterCard(
                 .background(ZenflixColors.SurfaceCard)
         ) {
             MangaCover(card = card, modifier = Modifier.fillMaxSize())
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            0.55f to Color.Transparent,
-                            1f to Color.Black.copy(alpha = 0.72f)
+            if (card.rating != null && card.rating!! > 0.0) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp)
+                        .zenflixGlass(
+                            shape = RoundedCornerShape(7.dp),
+                            alpha = 0.68f,
+                            borderAlphaTop = 0.22f,
+                            borderAlphaBottom = 0.06f,
+                            baseColor = Color(0xFF0A0F1A)
                         )
+                        .padding(horizontal = 6.dp, vertical = 3.dp)
+                ) {
+                    Icon(
+                        imageVector = ZenflixIcons.Star,
+                        contentDescription = null,
+                        tint = ZenflixColors.Gold,
+                        modifier = Modifier.size(11.dp)
                     )
-            )
-            if (card.format != MangaFormat.UNKNOWN) {
-                Box(modifier = Modifier.align(Alignment.TopStart).padding(6.dp)) {
-                    BadgePill(
-                        text = card.format.label,
-                        containerColor = Color(0xFF0A0F1A).copy(alpha = 0.84f),
-                        textColor = ZenflixColors.Secondary
+                    Text(
+                        text = " %.1f".format(card.rating),
+                        color = Color.White,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold
                     )
                 }
-            }
-            Box(modifier = Modifier.align(Alignment.BottomStart).padding(6.dp)) {
-                BadgePill(
-                    text = card.providerLabel,
-                    containerColor = Color(0xFF0A0F1A).copy(alpha = 0.86f),
-                    textColor = Color.White.copy(alpha = 0.94f)
-                )
             }
         }
         Text(
@@ -236,28 +241,24 @@ internal fun MangaPosterCard(
             fontSize = 12.sp,
             lineHeight = 16.sp,
             fontWeight = FontWeight.Medium,
-            minLines = 2,
-            maxLines = 2,
+            maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 6.dp)
         )
-        val meta = remember(card.key, card.latestChapter, card.year) {
-            buildString {
-                card.latestChapter?.takeIf { it.isNotBlank() }?.let { append(it) }
-                card.year?.let {
-                    if (isNotEmpty()) append(" · ")
-                    append(it)
-                }
-            }
+        val meta = remember(card.key, card.providerLabel, card.latestChapter, card.year) {
+            buildList {
+                add(card.providerLabel)
+                card.latestChapter?.takeIf { it.isNotBlank() }?.let { add(it) }
+                    ?: card.year?.let { add(it.toString()) }
+            }.joinToString(" · ")
         }
         Text(
             text = meta.ifBlank { " " },
             color = ZenflixColors.OnSurfaceMuted,
-            fontSize = 10.sp,
+            fontSize = 11.sp,
             lineHeight = 14.sp,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 2.dp)
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
@@ -308,9 +309,9 @@ fun MobileMangaHomeScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = "Read",
-                        color = ZenflixColors.OnSurface,
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.Black
+                        color = Color.White,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.SemiBold
                     )
                     if (state.isKidsProfile) {
                         Spacer(Modifier.width(8.dp))
@@ -389,55 +390,62 @@ private fun MangaSearchBar(
     onSubmit: () -> Unit,
     onClear: () -> Unit
 ) {
-    val isLite = LocalLiteMode.current
-    val shape = RoundedCornerShape(14.dp)
+    var searchFocused by remember { mutableStateOf(false) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .height(50.dp)
             .zenflixGlass(
-                shape = shape,
-                alpha = if (isLite) 0.94f else 0.82f,
-                borderAlphaTop = 0.18f,
-                borderAlphaBottom = 0.04f,
-                baseColor = ZenflixColors.Surface
+                shape = RoundedCornerShape(14.dp),
+                alpha = 0.78f,
+                borderAlphaTop = if (searchFocused) 0.36f else 0.22f,
+                borderAlphaBottom = if (searchFocused) 0.12f else 0.06f,
+                borderWidthDp = if (searchFocused) 1.0f else 0.85f
             )
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
             imageVector = ZenflixIcons.Search,
             contentDescription = null,
-            tint = ZenflixColors.OnSurfaceMuted,
-            modifier = Modifier.size(18.dp)
+            tint = if (searchFocused) Color.White else ZenflixColors.OnSurfaceMuted,
+            modifier = Modifier.size(19.dp)
         )
-        Spacer(Modifier.width(8.dp))
-        Box(modifier = Modifier.weight(1f)) {
+        Spacer(Modifier.width(10.dp))
+        Box(
+            modifier = Modifier.weight(1f),
+            contentAlignment = Alignment.CenterStart
+        ) {
             if (query.isEmpty()) {
                 Text(
-                    text = "Search manga, manhwa, manhua…",
+                    text = "Search manga, manhwa, manhua...",
                     color = ZenflixColors.OnSurfaceMuted,
-                    fontSize = 14.sp
+                    fontSize = 14.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
             BasicTextField(
                 value = query,
                 onValueChange = onQueryChange,
                 singleLine = true,
-                cursorBrush = SolidColor(ZenflixColors.Primary),
-                textStyle = TextStyle(color = ZenflixColors.OnSurface, fontSize = 14.sp),
+                cursorBrush = SolidColor(ZenflixColors.Secondary),
+                textStyle = TextStyle(color = Color.White, fontSize = 14.sp),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onFocusChanged { searchFocused = it.isFocused }
             )
         }
         if (query.isNotEmpty()) {
-            IconButton(onClick = onClear, modifier = Modifier.size(28.dp)) {
+            IconButton(onClick = onClear, modifier = Modifier.size(32.dp)) {
                 Icon(
                     imageVector = ZenflixIcons.Close,
                     contentDescription = "Clear search",
                     tint = ZenflixColors.OnSurfaceMuted,
-                    modifier = Modifier.size(16.dp)
+                    modifier = Modifier.size(17.dp)
                 )
             }
         }
@@ -456,7 +464,7 @@ private fun MangaSearchContent(
         query.length < 2 && !state.hasSearched -> {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(
-                    text = "Type at least 2 characters to search all sources.",
+                    text = "Type at least 2 characters to search.",
                     color = ZenflixColors.OnSurfaceMuted,
                     fontSize = 13.sp
                 )
@@ -467,7 +475,7 @@ private fun MangaSearchContent(
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     CircularProgressIndicator(color = ZenflixColors.Primary, strokeWidth = 2.5.dp)
                     Spacer(Modifier.height(12.dp))
-                    Text("Searching all sources…", color = ZenflixColors.OnSurfaceMuted, fontSize = 13.sp)
+                    Text("Searching...", color = ZenflixColors.OnSurfaceMuted, fontSize = 13.sp)
                 }
             }
         }
@@ -480,26 +488,19 @@ private fun MangaSearchContent(
         }
         state.searchResults.isEmpty() -> {
             MangaMessageState(
-                message = "No results for \"$query\" across the enabled sources.",
+                message = "No results found for \"$query\".",
                 actionLabel = "Retry",
                 onAction = onRetry
             )
         }
         else -> {
             LazyVerticalGrid(
-                columns = GridCells.Fixed(3),
+                columns = GridCells.Adaptive(minSize = 112.dp),
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomClearance + 24.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = bottomClearance + 24.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    Text(
-                        text = "${state.searchResults.size} results",
-                        color = ZenflixColors.OnSurfaceMuted,
-                        fontSize = 12.sp
-                    )
-                }
                 gridItems(state.searchResults, key = { it.key }) { card ->
                     MangaPosterCard(
                         card = card,
@@ -576,7 +577,6 @@ private fun MangaBrowseContent(
                         ) {
                             SectionHeader(
                                 title = "Popular Now",
-                                subtitle = "${state.providers.count { it.enabled }} sources combined",
                                 modifier = Modifier.padding(horizontal = 16.dp)
                             )
                             PopularRail(items = state.popular, onOpen = onOpenManga)
@@ -587,7 +587,6 @@ private fun MangaBrowseContent(
                     item(key = "latest_header") {
                         SectionHeader(
                             title = "Latest Updates",
-                            subtitle = "Newest chapters across sources",
                             modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp)
                         )
                     }
@@ -674,9 +673,7 @@ private fun SectionHeader(
     ) {
         Text(
             text = title,
-            color = ZenflixColors.OnSurface,
-            fontSize = 17.sp,
-            fontWeight = FontWeight.Bold
+            style = ZenflixTypography.RailTitle
         )
         if (!subtitle.isNullOrBlank()) {
             Text(
@@ -705,7 +702,7 @@ private fun PopularRail(
             MangaPosterCard(
                 card = card,
                 onClick = { onOpen(card) },
-                modifier = Modifier.width(120.dp)
+                modifier = Modifier.width(128.dp)
             )
         }
     }
@@ -724,7 +721,6 @@ private fun ContinueReadingSection(
     ) {
         SectionHeader(
             title = "Continue Reading",
-            subtitle = "Saved per profile",
             modifier = Modifier.padding(horizontal = 16.dp)
         )
         LazyRow(
@@ -735,10 +731,14 @@ private fun ContinueReadingSection(
             this.items(items, key = { it.mangaKey }) { progress ->
                 Row(
                     modifier = Modifier
-                        .width(252.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(ZenflixColors.Surface)
-                        .border(0.7.dp, ZenflixColors.Divider, RoundedCornerShape(14.dp))
+                        .width(256.dp)
+                        .zenflixGlass(
+                            shape = RoundedCornerShape(12.dp),
+                            alpha = 0.78f,
+                            borderAlphaTop = 0.18f,
+                            borderAlphaBottom = 0.05f,
+                            baseColor = ZenflixColors.SurfaceCard
+                        )
                         .clickable { onOpen(progress) }
                         .padding(10.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -747,7 +747,7 @@ private fun ContinueReadingSection(
                         card = progress.manga,
                         modifier = Modifier
                             .width(52.dp)
-                            .height(72.dp)
+                            .height(74.dp)
                     )
                     Spacer(Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
@@ -755,14 +755,15 @@ private fun ContinueReadingSection(
                             text = progress.manga.title,
                             color = ZenflixColors.OnSurface,
                             fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Medium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = progress.chapterTitle,
-                            color = ZenflixColors.OnSurfaceMuted,
+                            color = ZenflixColors.Secondary,
                             fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(top = 2.dp)
@@ -772,10 +773,10 @@ private fun ContinueReadingSection(
                             progress = { progress.progressFraction },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(4.dp)
+                                .height(3.dp)
                                 .clip(RoundedCornerShape(2.dp)),
                             color = ZenflixColors.Primary,
-                            trackColor = ZenflixColors.SurfaceElevated
+                            trackColor = Color.White.copy(alpha = 0.22f)
                         )
                         Text(
                             text = if (progress.pageCount > 0) {
@@ -817,7 +818,6 @@ private fun SavedSection(
     ) {
         SectionHeader(
             title = "Saved",
-            subtitle = "${items.size} titles",
             modifier = Modifier.padding(horizontal = 16.dp)
         )
         LazyRow(
@@ -829,7 +829,7 @@ private fun SavedSection(
                 MangaPosterCard(
                     card = saved.manga,
                     onClick = { onOpen(saved.manga) },
-                    modifier = Modifier.width(120.dp)
+                    modifier = Modifier.width(128.dp)
                 )
             }
         }
@@ -890,15 +890,15 @@ private fun MangaSourcesSheet(
         ) {
             Text(
                 text = "Reading Language",
-                color = ZenflixColors.OnSurface,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold
+                color = Color.White,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.SemiBold
             )
             Text(
-                text = "Applies to multi-language sources (MangaDex). Other sources are English-only.",
+                text = "Applies to multi-language sources (MangaDex, Comix). Other sources are English-only.",
                 color = ZenflixColors.OnSurfaceMuted,
-                fontSize = 11.sp,
-                modifier = Modifier.padding(top = 3.dp, bottom = 10.dp)
+                fontSize = 12.sp,
+                modifier = Modifier.padding(top = 4.dp, bottom = 10.dp)
             )
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -915,12 +915,12 @@ private fun MangaSourcesSheet(
             HorizontalDivider(color = ZenflixColors.Divider, modifier = Modifier.padding(vertical = 12.dp))
             Text(
                 text = "Manga Sources",
-                color = ZenflixColors.OnSurface,
+                color = Color.White,
                 fontSize = 18.sp,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.SemiBold
             )
             Text(
-                text = "Search, popular and latest results are aggregated from every enabled source.",
+                text = "Search, popular, and latest results are aggregated from enabled sources.",
                 color = ZenflixColors.OnSurfaceMuted,
                 fontSize = 12.sp,
                 modifier = Modifier.padding(top = 4.dp, bottom = 12.dp)
@@ -1011,41 +1011,24 @@ fun MobileMangaDetailScreen(
 ) {
     val state by vm.uiState.collectAsStateWithLifecycle()
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(ZenflixColors.Background)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 6.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(onClick = onBack) {
-                Icon(
-                    imageVector = ZenflixIcons.ArrowBack,
-                    contentDescription = "Back",
-                    tint = ZenflixColors.OnSurface
-                )
-            }
-            Text(
-                text = "Manga",
-                color = ZenflixColors.OnSurface,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-        }
-
         when {
             state.isLoading && state.detail == null -> {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         CircularProgressIndicator(color = ZenflixColors.Primary, strokeWidth = 2.5.dp)
                         Spacer(Modifier.height(12.dp))
-                        Text("Loading details…", color = ZenflixColors.OnSurfaceMuted, fontSize = 13.sp)
+                        Text("Loading details...", color = ZenflixColors.OnSurfaceMuted, fontSize = 13.sp)
                     }
                 }
+                MangaFloatingBackButton(
+                    onBack = onBack,
+                    modifier = Modifier.align(Alignment.TopStart).padding(12.dp)
+                )
             }
             state.error != null && state.detail == null -> {
                 MangaMessageState(
@@ -1053,11 +1036,16 @@ fun MobileMangaDetailScreen(
                     actionLabel = "Retry",
                     onAction = vm::retry
                 )
+                MangaFloatingBackButton(
+                    onBack = onBack,
+                    modifier = Modifier.align(Alignment.TopStart).padding(12.dp)
+                )
             }
             state.detail != null -> {
                 MangaDetailContent(
                     state = state,
                     detail = state.detail!!,
+                    onBack = onBack,
                     onReadChapter = onReadChapter,
                     onToggleSaved = vm::toggleSaved,
                     onClearProgress = vm::clearProgress,
@@ -1069,9 +1057,32 @@ fun MobileMangaDetailScreen(
 }
 
 @Composable
+private fun MangaFloatingBackButton(
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    IconButton(
+        onClick = onBack,
+        modifier = modifier.zenflixGlass(
+            shape = CircleShape,
+            alpha = 0.62f,
+            borderAlphaTop = 0.26f,
+            baseColor = Color(0xFF0A0F1A)
+        )
+    ) {
+        Icon(
+            imageVector = ZenflixIcons.ArrowBack,
+            contentDescription = "Back",
+            tint = Color.White
+        )
+    }
+}
+
+@Composable
 private fun MangaDetailContent(
     state: MangaDetailUiState,
     detail: MangaDetail,
+    onBack: () -> Unit,
     onReadChapter: (String) -> Unit,
     onToggleSaved: () -> Unit,
     onClearProgress: () -> Unit,
@@ -1092,118 +1103,165 @@ private fun MangaDetailContent(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 28.dp)
+        contentPadding = PaddingValues(bottom = 32.dp)
     ) {
-        item(key = "header") {
-            Column(modifier = Modifier.padding(horizontal = 16.dp)) {
-                Row {
+        item(key = "hero") {
+            Box(modifier = Modifier.fillMaxWidth()) {
+                if (!detail.card.coverUrl.isNullOrBlank()) {
                     MangaCover(
                         card = detail.card,
                         modifier = Modifier
-                            .width(118.dp)
-                            .height(168.dp)
+                            .matchParentSize()
+                            .clip(RoundedCornerShape(0.dp))
                     )
-                    Spacer(Modifier.width(14.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = detail.card.title,
-                            color = ZenflixColors.OnSurface,
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 3,
-                            overflow = TextOverflow.Ellipsis
+                }
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .background(
+                            Brush.verticalGradient(
+                                0f to Color.Black.copy(alpha = 0.45f),
+                                0.35f to ZenflixColors.Background.copy(alpha = 0.78f),
+                                1f to ZenflixColors.Background
+                            )
                         )
-                        val metaLine = buildList {
-                            detail.format.takeIf { it != MangaFormat.UNKNOWN }?.let { add(it.label) }
-                            detail.status?.takeIf { it.isNotBlank() }?.let { add(it.replaceFirstChar { c -> c.uppercase() }) }
-                            detail.year?.let { add(it.toString()) }
-                            detail.rating?.takeIf { it > 0.0 }?.let { add("★ %.1f".format(it)) }
-                        }.joinToString(" · ")
-                        if (metaLine.isNotBlank()) {
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 64.dp, start = 16.dp, end = 16.dp, bottom = 12.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        MangaCover(
+                            card = detail.card,
+                            modifier = Modifier
+                                .width(108.dp)
+                                .height(158.dp)
+                        )
+                        Spacer(Modifier.width(14.dp))
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = metaLine,
-                                color = ZenflixColors.OnSurfaceMuted,
-                                fontSize = 12.sp,
-                                modifier = Modifier.padding(top = 6.dp)
+                                text = detail.card.title,
+                                color = Color.White,
+                                fontSize = 22.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            val metaItems = buildList {
+                                detail.format.takeIf { it != MangaFormat.UNKNOWN }?.let { add(it.label) }
+                                detail.status?.takeIf { it.isNotBlank() }?.let { add(it.replaceFirstChar { c -> c.uppercase() }) }
+                                detail.year?.let { add(it.toString()) }
+                            }.joinToString(" · ")
+                            Row(
+                                modifier = Modifier.padding(top = 6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (metaItems.isNotBlank()) {
+                                    Text(
+                                        text = metaItems,
+                                        color = ZenflixColors.OnSurfaceMuted,
+                                        fontSize = 12.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                detail.rating?.takeIf { it > 0.0 }?.let { rating ->
+                                    BadgePill(
+                                        text = "★ %.1f".format(rating),
+                                        textColor = ZenflixColors.Gold
+                                    )
+                                }
+                            }
+                            detail.author?.takeIf { it.isNotBlank() }?.let { author ->
+                                Text(
+                                    text = author,
+                                    color = ZenflixColors.OnSurfaceMuted,
+                                    fontSize = 12.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(top = 4.dp)
+                                )
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            BadgePill(
+                                text = "${detail.card.providerLabel} · ${detail.chapters.size} chapters",
+                                containerColor = ZenflixColors.SurfaceElevated,
+                                textColor = ZenflixColors.OnSurfaceMuted
                             )
                         }
-                        detail.author?.takeIf { it.isNotBlank() }?.let { author ->
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Button(
+                            onClick = { primaryChapter?.let { onReadChapter(it.sourceId) } },
+                            enabled = primaryChapter != null,
+                            modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = ZenflixColors.Primary,
+                                contentColor = Color.White
+                            )
+                        ) {
+                            Icon(
+                                imageVector = ZenflixIcons.Play,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
                             Text(
-                                text = author,
-                                color = ZenflixColors.OnSurfaceMuted,
-                                fontSize = 12.sp,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(top = 3.dp)
+                                text = primaryLabel,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
-                        Spacer(Modifier.height(8.dp))
-                        BadgePill(
-                            text = "${detail.card.providerLabel} · ${detail.chapters.size} chapters",
-                            containerColor = ZenflixColors.SurfaceElevated,
-                            textColor = ZenflixColors.OnSurfaceMuted
-                        )
+                        IconButton(
+                            onClick = onToggleSaved,
+                            modifier = Modifier.zenflixGlass(
+                                shape = CircleShape,
+                                alpha = 0.80f,
+                                baseColor = ZenflixColors.SurfaceElevated
+                            )
+                        ) {
+                            Icon(
+                                imageVector = if (state.isSaved) ZenflixIcons.HeartFill else ZenflixIcons.Heart,
+                                contentDescription = if (state.isSaved) "Remove from saved" else "Save manga",
+                                tint = if (state.isSaved) ZenflixColors.Primary else Color.White
+                            )
+                        }
                     }
                 }
+                MangaFloatingBackButton(
+                    onBack = onBack,
+                    modifier = Modifier.align(Alignment.TopStart).padding(12.dp)
+                )
+            }
+        }
 
+        item(key = "details_body") {
+            Column(modifier = Modifier.padding(horizontal = 16.dp)) {
                 if (detail.genres.isNotEmpty()) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 12.dp)
+                            .padding(top = 4.dp)
                             .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         detail.genres.take(12).forEach { genre ->
-                            BadgePill(
-                                text = genre,
-                                containerColor = ZenflixColors.SurfaceElevated,
-                                textColor = ZenflixColors.Secondary
+                            ZenflixFilterPill(
+                                label = genre,
+                                selected = false,
+                                onClick = {}
                             )
                         }
-                    }
-                }
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 14.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Button(
-                        onClick = { primaryChapter?.let { onReadChapter(it.sourceId) } },
-                        enabled = primaryChapter != null,
-                        modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = ZenflixColors.Primary,
-                            contentColor = Color.White
-                        )
-                    ) {
-                        Icon(
-                            imageVector = ZenflixIcons.Play,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = primaryLabel,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    OutlinedButton(
-                        onClick = onToggleSaved,
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = ZenflixColors.OnSurface)
-                    ) {
-                        Icon(
-                            imageVector = if (state.isSaved) ZenflixIcons.HeartFill else ZenflixIcons.Heart,
-                            contentDescription = null,
-                            tint = if (state.isSaved) ZenflixColors.Primary else ZenflixColors.OnSurface,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(if (state.isSaved) "Saved" else "Save")
                     }
                 }
 
@@ -1233,7 +1291,7 @@ private fun MangaDetailContent(
                             progress = { progress.progressFraction },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(4.dp)
+                                .height(3.dp)
                                 .clip(RoundedCornerShape(2.dp)),
                             color = ZenflixColors.Primary,
                             trackColor = ZenflixColors.SurfaceElevated
@@ -1245,15 +1303,13 @@ private fun MangaDetailContent(
                     Column(modifier = Modifier.padding(top = 14.dp)) {
                         Text(
                             text = "Synopsis",
-                            color = ZenflixColors.OnSurface,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold
+                            style = ZenflixTypography.RailTitle
                         )
                         Text(
                             text = detail.description,
-                            color = ZenflixColors.OnSurfaceMuted,
-                            fontSize = 13.sp,
-                            lineHeight = 19.sp,
+                            color = ZenflixColors.OnSurface,
+                            fontSize = 14.sp,
+                            lineHeight = 20.sp,
                             maxLines = if (expanded) Int.MAX_VALUE else 5,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(top = 6.dp)
@@ -1281,9 +1337,7 @@ private fun MangaDetailContent(
                     ) {
                         Text(
                             text = "Language",
-                            color = ZenflixColors.OnSurface,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold
+                            style = ZenflixTypography.RailTitle
                         )
                         if (state.availableLanguages.size <= 1) {
                             Text(
@@ -1346,9 +1400,7 @@ private fun MangaDetailContent(
                     ) {
                         Text(
                             text = "Chapters (${detail.chapters.size})",
-                            color = ZenflixColors.OnSurface,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold
+                            style = ZenflixTypography.RailTitle
                         )
                         if (state.isChaptersLoading) {
                             CircularProgressIndicator(
