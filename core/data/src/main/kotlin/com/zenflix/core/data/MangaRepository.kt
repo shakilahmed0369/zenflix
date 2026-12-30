@@ -13,6 +13,7 @@ import com.zenflix.core.model.MangaLanguageCatalog
 import com.zenflix.core.model.MangaProgress
 import com.zenflix.core.model.MangaProviderCatalog
 import com.zenflix.core.model.MangaSavedItem
+import com.zenflix.core.model.MangaSearchFilter
 import com.zenflix.core.network.manga.MangaProviderRegistry
 import com.zenflix.core.network.manga.MangaSourceProvider
 import kotlinx.coroutines.Dispatchers
@@ -70,6 +71,17 @@ class MangaRepository @Inject constructor(
         return aggregate(eligibleProviders(disabledIds, allowAdult)) { provider ->
             provider.search(q, page, allowAdult, preferredLanguage)
         }
+    }
+
+    suspend fun discover(
+        filter: MangaSearchFilter,
+        query: String,
+        page: Int,
+        disabledIds: Set<String>,
+        allowAdult: Boolean,
+        preferredLanguage: String = MangaLanguageCatalog.DEFAULT
+    ): List<MangaCard> = aggregate(eligibleProviders(disabledIds, allowAdult)) { provider ->
+        provider.discover(filter, query.trim(), page, allowAdult, preferredLanguage)
     }
 
     suspend fun getDetail(

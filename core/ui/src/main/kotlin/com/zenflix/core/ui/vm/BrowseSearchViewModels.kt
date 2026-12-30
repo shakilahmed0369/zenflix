@@ -17,6 +17,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
@@ -151,14 +154,16 @@ enum class SearchMediaType(
     ANIME_FILM("Anime Movies", apiType = "movie", apiCat = "anime", isAnimeFamily = true),
     KDRAMA("K-Drama", apiCat = "kdrama"),
     ASIAN_DRAMA("Asian Drama", apiCat = "asian"),
-    CARTOONS("Cartoons", apiCat = "cartoons");
+    CARTOONS("Cartoons", apiCat = "cartoons"),
+    SHORT("Shorts", apiType = "short");
 
     val isSeriesLike: Boolean
         get() = this == SERIES || this == LIMITED || this == ANIME || this == ANIME_SERIES ||
             this == KDRAMA || this == ASIAN_DRAMA || this == CARTOONS
 
     val requiresServerCategory: Boolean
-        get() = this == LIMITED || this == KDRAMA || this == ASIAN_DRAMA || this == CARTOONS
+        get() = this == LIMITED || this == KDRAMA || this == ASIAN_DRAMA ||
+            this == CARTOONS || this == SHORT
 }
 
 enum class SearchYearRange(val label: String, val apiValue: String = "") {
@@ -240,16 +245,22 @@ val SEARCH_EXACT_YEARS: List<Int> = listOf(2026, 2025, 2024, 2023, 2022, 2021, 2
 val DEFAULT_SEARCH_GENRES: List<String> = listOf(
     "Action", "Adventure", "Animation", "Biography", "Comedy", "Crime",
     "Documentary", "Drama", "Family", "Fantasy", "History", "Horror",
-    "Music", "Musical", "Mystery", "Romance", "Sci-Fi", "Sport",
-    "Thriller", "War", "Western"
+    "Mystery", "Romance", "Sci-Fi", "Thriller", "Ecchi", "Harem",
+    "Supernatural", "Psychological", "Music", "Musical", "Sport",
+    "War", "Western", "Film Noir", "Reality TV", "Game Show",
+    "Talk Show", "News", "Short"
 )
 
 val ANIME_SEARCH_GENRES: List<String> = listOf(
     "Action", "Adventure", "Fantasy", "Supernatural", "Comedy", "Drama",
     "Romance", "Sci-Fi", "Slice of Life", "Mystery", "Psychological",
-    "Mecha", "Sports", "Horror", "Shounen", "Seinen", "Isekai",
-    "Mahou Shoujo", "Martial Arts", "Music"
+    "Ecchi", "Harem", "Isekai", "Mecha", "Sports", "Horror",
+    "Shounen", "Seinen", "Shoujo", "Josei", "Mahou Shoujo",
+    "Martial Arts", "School", "Demons", "Vampire", "Historical",
+    "Military", "Magic", "Samurai", "Parody", "Music", "Thriller"
 )
+
+val ADULT_SEARCH_GENRES: List<String> = listOf("Hentai", "Adult")
 
 val SEARCH_COUNTRY_OPTIONS: List<SearchFilterOption> = listOf(
     SearchFilterOption("united-states", "USA"),
@@ -506,6 +517,10 @@ fun applySearchFilters(
             SearchMediaType.CARTOONS ->
                 trustServerScopedFilters ||
                     (!card.isAnime && resolveCardGenres(card, indexGenres).any { genreEquals(it, "Animation") })
+            SearchMediaType.SHORT ->
+                trustServerScopedFilters ||
+                    card.kind.equals("short", ignoreCase = true) ||
+                    (card.runtimeMinutes in 1..40 && !card.isSeries)
         }
         if (!matchesType) return@filter false
 
@@ -568,6 +583,8 @@ data class SearchUiState(
     val query: String = "",
     val filter: SearchFilter = SearchFilter(),
     val defaultBrowseEnabled: Boolean = false,
+    val allowAdultContent: Boolean = false,
+    val isKidsProfile: Boolean = false,
     val instantResults: List<TitleCard> = emptyList(),
     val remoteResults: List<TitleCard> = emptyList(),
     val filteredInstantResults: List<TitleCard> = emptyList(),
@@ -629,11 +646,62 @@ class SearchViewModel @Inject constructor(
         viewModelScope.launch {
             catalogRepo.warmLocalSearchIndex()
             indexGenres = catalogRepo.getIndexGenres()
-            if (indexGenres.isNotEmpty()) {
-                _state.update { cur ->
-                    cur.copy(availableGenres = mergeGenres(cur.filter.type, indexGenres))
-                }
+            val profile = profileRepo.getActiveProfileSnapshot()
+            val allowAdult = prefs.settings.first().allowAdultAnimeSources && !profile.isKids
+            _state.update { cur ->
+                cur.copy(
+                    allowAdultContent = allowAdult,
+                    isKidsProfile = profile.isKids,
+                    availableGenres = mergeGenres(
+                        type = cur.filter.type,
+                        idxGenres = indexGenres,
+                        allowAdult = allowAdult && !profile.isKids
+                    )
+                )
             }
+        }
+
+        viewModelScope.launch {
+            combine(profileRepo.activeProfile, prefs.settings) { profile, settings ->
+                Triple(profile.id, profile.isKids, settings.allowAdultAnimeSources && !profile.isKids)
+            }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect { (_, isKids, allowAdult) ->
+                    val cleanedGenres = if (allowAdult && !isKids) {
+                        _state.value.filter.genres
+                    } else {
+                        _state.value.filter.genres.filterNot { g ->
+                            ADULT_SEARCH_GENRES.any { it.equals(g, ignoreCase = true) }
+                        }
+                    }
+                    val nextFilter = _state.value.filter.copy(genres = cleanedGenres)
+                    _state.update { cur ->
+                        cur.copy(
+                            allowAdultContent = allowAdult,
+                            isKidsProfile = isKids,
+                            filter = nextFilter,
+                            availableGenres = mergeGenres(
+                                type = nextFilter.type,
+                                idxGenres = indexGenres,
+                                instant = cur.instantResults,
+                                remote = cur.remoteResults,
+                                allowAdult = allowAdult && !isKids
+                            )
+                        )
+                    }
+                    val trimmed = _state.value.query.trim()
+                    when {
+                        trimmed.length >= 2 -> {
+                            searchJob?.cancel()
+                            executeTextSearch(trimmed, nextFilter, debounceMs = 0L)
+                        }
+                        !nextFilter.isDefault || _state.value.defaultBrowseEnabled -> {
+                            searchJob?.cancel()
+                            executeDiscoveryBrowse(nextFilter, debounceMs = 0L)
+                        }
+                    }
+                }
         }
     }
 
@@ -783,7 +851,13 @@ class SearchViewModel @Inject constructor(
         _state.update { cur ->
             cur.copy(
                 filter = nextFilter,
-                availableGenres = mergeGenres(nextFilter.type, indexGenres, cur.instantResults, if (clearStaleRemote) emptyList() else cur.remoteResults),
+                availableGenres = mergeGenres(
+                    nextFilter.type,
+                    indexGenres,
+                    cur.instantResults,
+                    if (clearStaleRemote) emptyList() else cur.remoteResults,
+                    allowAdult = cur.allowAdultContent && !cur.isKidsProfile
+                ),
                 filteredInstantResults = if (nextFilter.hasServerOnlyFilters) {
                     emptyList()
                 } else {
@@ -868,7 +942,13 @@ class SearchViewModel @Inject constructor(
                     state.copy(
                         remoteResults = mergedRemote,
                         filteredRemoteResults = filteredMerged,
-                        availableGenres = mergeGenres(state.filter.type, indexGenres, state.instantResults, mergedRemote),
+                        availableGenres = mergeGenres(
+                            state.filter.type,
+                            indexGenres,
+                            state.instantResults,
+                            mergedRemote,
+                            allowAdult = allowAdultAnime
+                        ),
                         total = resp.total,
                         isLoadingMore = false
                     )
@@ -915,7 +995,13 @@ class SearchViewModel @Inject constructor(
                     cur.copy(
                         instantResults = instant,
                         filteredInstantResults = filteredInstant,
-                        availableGenres = mergeGenres(cur.filter.type, indexGenres, instant, cur.remoteResults)
+                        availableGenres = mergeGenres(
+                            cur.filter.type,
+                            indexGenres,
+                            instant,
+                            cur.remoteResults,
+                            allowAdult = allowAdultAnime
+                        )
                     )
                 }
             }
@@ -938,7 +1024,13 @@ class SearchViewModel @Inject constructor(
                         cur.copy(
                             remoteResults = filteredForProfile,
                             filteredRemoteResults = filteredRemote,
-                            availableGenres = mergeGenres(cur.filter.type, indexGenres, cur.instantResults, filteredForProfile),
+                            availableGenres = mergeGenres(
+                                cur.filter.type,
+                                indexGenres,
+                                cur.instantResults,
+                                filteredForProfile,
+                                allowAdult = allowAdultAnime
+                            ),
                             total = resp.total,
                             isSearching = false
                         )
@@ -976,7 +1068,13 @@ class SearchViewModel @Inject constructor(
                     cur.copy(
                         remoteResults = filteredForProfile,
                         filteredRemoteResults = filteredRemote,
-                        availableGenres = mergeGenres(cur.filter.type, indexGenres, cur.instantResults, filteredForProfile),
+                        availableGenres = mergeGenres(
+                            cur.filter.type,
+                            indexGenres,
+                            cur.instantResults,
+                            filteredForProfile,
+                            allowAdult = allowAdultAnime
+                        ),
                         total = resp.total,
                         isSearching = false,
                         error = null
@@ -992,15 +1090,20 @@ class SearchViewModel @Inject constructor(
         type: SearchMediaType,
         idxGenres: List<String>,
         instant: List<TitleCard> = emptyList(),
-        remote: List<TitleCard> = emptyList()
+        remote: List<TitleCard> = emptyList(),
+        allowAdult: Boolean = false
     ): List<String> {
         val seen = LinkedHashMap<String, String>()
         val baseGenres = if (type.isAnimeFamily) ANIME_SEARCH_GENRES else DEFAULT_SEARCH_GENRES
-        val all = baseGenres + idxGenres +
+        val adultList = if (allowAdult) ADULT_SEARCH_GENRES else emptyList()
+        val all = adultList + baseGenres + idxGenres +
             (instant + remote).flatMap { resolveCardGenres(it, idxGenres) }
         all.forEach { g ->
             val trimmed = g.trim()
-            if (trimmed.isNotEmpty() && !trimmed.equals("Adult", ignoreCase = true) && !trimmed.equals("Hentai", ignoreCase = true)) {
+            val isExplicit = trimmed.equals("Adult", ignoreCase = true) ||
+                trimmed.equals("Hentai", ignoreCase = true) ||
+                trimmed.equals("Erotica", ignoreCase = true)
+            if (trimmed.isNotEmpty() && (allowAdult || !isExplicit)) {
                 seen.putIfAbsent(normalizeGenreToken(trimmed), trimmed)
             }
         }

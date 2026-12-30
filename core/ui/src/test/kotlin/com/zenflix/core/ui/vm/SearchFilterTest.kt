@@ -261,5 +261,11 @@ class SearchFilterTest {
             listOf("al999"),
             applySearchFilters(listOf(unflaggedAnime, sampleItems[4]), SearchFilter(playableOnly = true)).map { it.id }
         )
+
+        assertTrue("Ecchi" in ANIME_SEARCH_GENRES)
+        assertTrue("Harem" in ANIME_SEARCH_GENRES)
+        assertTrue("Hentai" in ADULT_SEARCH_GENRES)
+        assertTrue("Film Noir" in DEFAULT_SEARCH_GENRES)
+        assertEquals("short", SearchMediaType.SHORT.apiType)
     }
 }

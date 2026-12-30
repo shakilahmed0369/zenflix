@@ -5,9 +5,14 @@ import com.zenflix.core.model.MangaChapter
 import com.zenflix.core.model.MangaChapterPages
 import com.zenflix.core.model.MangaDetail
 import com.zenflix.core.model.MangaFormat
+import com.zenflix.core.model.MangaFormatFilter
 import com.zenflix.core.model.MangaLanguageCatalog
 import com.zenflix.core.model.MangaPage
 import com.zenflix.core.model.MangaProviderCatalog
+import com.zenflix.core.model.MangaSearchFilter
+import com.zenflix.core.model.MangaSort
+import com.zenflix.core.model.MangaStatusFilter
+import com.zenflix.core.model.isExplicitAdultMangaGenre
 import com.zenflix.core.network.anime.HiddenWebViewCoordinator
 import com.zenflix.core.network.di.MangaOkHttp
 import kotlinx.coroutines.async
@@ -93,6 +98,42 @@ class ComixProvider private constructor(
             .applyRatings(allowAdult)
             .build()
         val result = apiGetResult(url, refererPath = "/browse")
+        parseMangaItems(result)
+    }
+
+    override suspend fun discover(
+        filter: MangaSearchFilter,
+        query: String,
+        page: Int,
+        allowAdult: Boolean,
+        preferredLanguage: String
+    ): List<MangaCard> = onIo {
+        val trimmed = query.trim()
+        val orderKey = when {
+            trimmed.isNotEmpty() && filter.sort == MangaSort.POPULAR -> "order[relevance]"
+            filter.sort == MangaSort.LATEST -> "order[chapter_updated_at]"
+            filter.sort == MangaSort.NEWEST -> "order[created_at]"
+            else -> "order[score]"
+        }
+        val explicitOnly = allowAdult && filter.genres.any { isExplicitAdultMangaGenre(it) }
+        val builder = "$apiBase/manga".toHttpUrl().newBuilder()
+            .addQueryParameter(orderKey, "desc")
+            .addQueryParameter("page", (page + 1).toString())
+            .addQueryParameter("limit", BROWSE_PAGE_LIMIT.toString())
+            .applyRatings(allowAdult, explicitOnly)
+        if (trimmed.isNotEmpty()) {
+            builder.addQueryParameter("keyword", trimmed)
+        }
+        when (filter.format) {
+            MangaFormatFilter.ALL -> Unit
+            MangaFormatFilter.MANGA -> builder.addQueryParameter("types[]", "manga")
+            MangaFormatFilter.MANHWA -> builder.addQueryParameter("types[]", "manhwa")
+            MangaFormatFilter.MANHUA -> builder.addQueryParameter("types[]", "manhua")
+        }
+        if (filter.status != MangaStatusFilter.ANY && filter.status.comixValue.isNotBlank()) {
+            builder.addQueryParameter("statuses[]", filter.status.comixValue)
+        }
+        val result = apiGetResult(builder.build(), refererPath = "/browse")
         parseMangaItems(result)
     }
 
@@ -312,7 +353,15 @@ class ComixProvider private constructor(
         activeKey = refreshed
     }
 
-    private fun HttpUrl.Builder.applyRatings(allowAdult: Boolean): HttpUrl.Builder {
+    private fun HttpUrl.Builder.applyRatings(
+        allowAdult: Boolean,
+        explicitOnly: Boolean = false
+    ): HttpUrl.Builder {
+        if (explicitOnly && allowAdult) {
+            addQueryParameter("content_rating[]", "erotica")
+            addQueryParameter("content_rating[]", "pornographic")
+            return this
+        }
         addQueryParameter("content_rating[]", "safe")
         addQueryParameter("content_rating[]", "suggestive")
         if (allowAdult) {

@@ -618,7 +618,6 @@ fun MobileSettingsScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var showAnimeProvidersDialog by remember { mutableStateOf(false) }
-    var showAnimeTokensDialog by remember { mutableStateOf(false) }
 
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri ?: return@rememberLauncherForActivityResult
@@ -678,6 +677,9 @@ fun MobileSettingsScreen(
                     SettingSwitchRow("Allow Adult Anime Sources", state.settings.allowAdultAnimeSources) { checked ->
                         vm.updateSettings { it.copy(allowAdultAnimeSources = checked) }
                     }
+                    SettingSwitchRow("Allow Adult Manga Sources", state.settings.allowAdultMangaSources) { checked ->
+                        vm.updateSettings { it.copy(allowAdultMangaSources = checked) }
+                    }
                 }
                 SettingSwitchRow("Auto-Skip Intro", state.settings.autoSkipIntro) { checked ->
                     vm.updateSettings { it.copy(autoSkipIntro = checked) }
@@ -719,13 +721,11 @@ fun MobileSettingsScreen(
                     }
                 }
                 Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedButton(onClick = { showAnimeProvidersDialog = true }, modifier = Modifier.weight(1f)) {
-                        Text("Manage All Providers", color = Color.White, fontSize = 12.sp)
-                    }
-                    OutlinedButton(onClick = { showAnimeTokensDialog = true }, modifier = Modifier.weight(1f)) {
-                        Text("Kartoons / Rift Keys", color = Color.White, fontSize = 12.sp)
-                    }
+                OutlinedButton(
+                    onClick = { showAnimeProvidersDialog = true },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Manage All Providers", color = Color.White, fontSize = 12.sp)
                 }
             }
             item {
@@ -844,50 +844,6 @@ fun MobileSettingsScreen(
             },
             confirmButton = {
                 TextButton(onClick = { showAnimeProvidersDialog = false }) { Text("Done") }
-            }
-        )
-    }
-
-    if (showAnimeTokensDialog) {
-        var kartoonsTok by remember { mutableStateOf(state.settings.kartoonsAccountToken) }
-        var riftKey by remember { mutableStateOf(state.settings.riftFirebaseApiKey) }
-        AlertDialog(
-            onDismissRequest = { showAnimeTokensDialog = false },
-            title = { Text("Provider Credentials (Optional)") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        "Kartoons requires your own account token(s). AnimeRift uses its gateway fallback unless a Firebase API key is supplied.",
-                        color = ZenflixColors.OnSurfaceMuted,
-                        fontSize = 12.sp
-                    )
-                    OutlinedTextField(
-                        value = kartoonsTok,
-                        onValueChange = { kartoonsTok = it },
-                        label = { Text("Kartoons Token(s)") },
-                        singleLine = true
-                    )
-                    OutlinedTextField(
-                        value = riftKey,
-                        onValueChange = { riftKey = it },
-                        label = { Text("AnimeRift Firebase Key") },
-                        singleLine = true
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    vm.updateSettings {
-                        it.copy(
-                            kartoonsAccountToken = kartoonsTok.trim(),
-                            riftFirebaseApiKey = riftKey.trim()
-                        )
-                    }
-                    showAnimeTokensDialog = false
-                }) { Text("Save") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showAnimeTokensDialog = false }) { Text("Cancel") }
             }
         )
     }

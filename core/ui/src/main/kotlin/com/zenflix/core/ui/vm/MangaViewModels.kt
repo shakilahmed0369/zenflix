@@ -10,8 +10,11 @@ import com.zenflix.core.data.ProfileRepository
 import com.zenflix.core.database.ZenflixPrefs
 import com.zenflix.core.model.MangaCard
 import com.zenflix.core.model.MangaChapter
+import com.zenflix.core.model.MangaDemographicFilter
 import com.zenflix.core.model.MangaDetail
+import com.zenflix.core.model.MangaDiscoveryPreset
 import com.zenflix.core.model.MangaFormat
+import com.zenflix.core.model.MangaFormatFilter
 import com.zenflix.core.model.MangaKeyCodec
 import com.zenflix.core.model.MangaLanguageCatalog
 import com.zenflix.core.model.MangaPage
@@ -20,6 +23,11 @@ import com.zenflix.core.model.MangaProviderCatalog
 import com.zenflix.core.model.MangaProviderDescriptor
 import com.zenflix.core.model.MangaReaderMode
 import com.zenflix.core.model.MangaSavedItem
+import com.zenflix.core.model.MangaSearchFilter
+import com.zenflix.core.model.MangaSort
+import com.zenflix.core.model.MangaStatusFilter
+import com.zenflix.core.model.isExplicitAdultMangaGenre
+import com.zenflix.core.model.mangaGenreEquals
 import com.zenflix.core.model.resolvedFor
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -54,8 +62,13 @@ data class MangaBrowseUiState(
     val continueReading: List<MangaProgress> = emptyList(),
     val saved: List<MangaSavedItem> = emptyList(),
     val searchQuery: String = "",
+    val filter: MangaSearchFilter = MangaSearchFilter(),
+    val rawDiscoverResults: List<MangaCard> = emptyList(),
     val searchResults: List<MangaCard> = emptyList(),
     val isSearching: Boolean = false,
+    val isLoadingMoreDiscover: Boolean = false,
+    val discoverPage: Int = 0,
+    val canLoadMoreDiscover: Boolean = false,
     val hasSearched: Boolean = false,
     val searchError: String? = null,
     val disabledProviders: Set<String> = emptySet(),
@@ -65,7 +78,103 @@ data class MangaBrowseUiState(
     val providers: List<MangaSourceOption> = emptyList(),
     val page: Int = 0,
     val canLoadMore: Boolean = true
-)
+) {
+    val hasActiveQuery: Boolean get() = searchQuery.trim().length >= 2
+
+    val isFilterOrSearchActive: Boolean
+        get() = hasActiveQuery || !filter.isDefault || searchQuery.isNotBlank() || hasSearched
+}
+
+private val SERVER_TAG_FILTER_PROVIDERS = setOf("mangadex", "asurascans", "weebcentral")
+private val SERVER_FORMAT_STATUS_PROVIDERS = setOf("mangadex", "comix", "asurascans", "weebcentral")
+private val SERVER_DEMOGRAPHIC_PROVIDERS = setOf("mangadex", "weebcentral")
+
+fun applyMangaFilters(
+    items: List<MangaCard>,
+    filter: MangaSearchFilter,
+    trustProviderScoped: Boolean = false
+): List<MangaCard> {
+    if (items.isEmpty()) return emptyList()
+
+    val targetFormat = filter.format.format
+    val filtered = items.filter { card ->
+        val pid = card.providerId.lowercase()
+
+        if (targetFormat != null) {
+            val matchesFormat = when {
+                card.format != MangaFormat.UNKNOWN -> card.format == targetFormat
+                trustProviderScoped && pid in SERVER_FORMAT_STATUS_PROVIDERS -> true
+                else -> false
+            }
+            if (!matchesFormat) return@filter false
+        }
+
+        if (filter.genres.isNotEmpty()) {
+            val matchesGenres = filter.genres.all { target ->
+                if (isExplicitAdultMangaGenre(target)) {
+                    card.tags.any { tag ->
+                        isExplicitAdultMangaGenre(tag) || tag.equals(MangaProviderCatalog.ADULT_CONTENT_TAG, ignoreCase = true)
+                    } || (trustProviderScoped && pid in setOf("mangadex", "weebcentral"))
+                } else if (card.tags.isNotEmpty()) {
+                    card.tags.any { tag -> mangaGenreEquals(tag, target) }
+                } else {
+                    trustProviderScoped && pid in SERVER_TAG_FILTER_PROVIDERS
+                }
+            }
+            if (!matchesGenres) return@filter false
+        }
+
+        if (filter.status != MangaStatusFilter.ANY) {
+            val matchesStatus = when {
+                !card.status.isNullOrBlank() -> filter.status.matches(card.status)
+                trustProviderScoped && pid in SERVER_FORMAT_STATUS_PROVIDERS -> true
+                else -> false
+            }
+            if (!matchesStatus) return@filter false
+        }
+
+        if (filter.demographic != MangaDemographicFilter.ANY) {
+            val targetDemo = filter.demographic.label
+            val matchesDemo = when {
+                card.tags.any { mangaGenreEquals(it, targetDemo) } -> true
+                trustProviderScoped && pid in SERVER_DEMOGRAPHIC_PROVIDERS -> true
+                else -> false
+            }
+            if (!matchesDemo) return@filter false
+        }
+
+        val minR = filter.minRating
+        if (minR != null && (card.rating == null || card.rating!! < minR)) {
+            return@filter false
+        }
+
+        val targetYear = filter.year
+        if (targetYear != null) {
+            val matchesYear = when {
+                card.year != null -> card.year == targetYear
+                trustProviderScoped && pid == "mangadex" -> true
+                else -> false
+            }
+            if (!matchesYear) return@filter false
+        }
+
+        true
+    }
+
+    return when (filter.sort) {
+        MangaSort.POPULAR,
+        MangaSort.LATEST -> filtered
+        MangaSort.RATING -> filtered.sortedWith(
+            compareByDescending<MangaCard> { it.rating ?: -1.0 }
+                .thenByDescending { it.year ?: -1 }
+        )
+        MangaSort.NEWEST -> filtered.sortedWith(
+            compareByDescending<MangaCard> { it.year ?: -1 }
+                .thenByDescending { it.rating ?: -1.0 }
+        )
+        MangaSort.TITLE_AZ -> filtered.sortedBy { it.title.lowercase() }
+    }
+}
 
 @HiltViewModel
 class MangaBrowseViewModel @Inject constructor(
@@ -79,6 +188,7 @@ class MangaBrowseViewModel @Inject constructor(
 
     private var browseJob: Job? = null
     private var searchJob: Job? = null
+    private var loadMoreDiscoverJob: Job? = null
 
     init {
         load(reset = true)
@@ -106,12 +216,29 @@ class MangaBrowseViewModel @Inject constructor(
             }
                 .distinctUntilChanged()
                 .drop(1)
-                .collect {
+                .collect { config ->
+                    val currentState = _uiState.value
+                    val cleanedGenres = if (config.allowAdult && !config.isKids) {
+                        currentState.filter.genres
+                    } else {
+                        currentState.filter.genres.filterNot { isExplicitAdultMangaGenre(it) }
+                    }
+                    val nextFilter = if (cleanedGenres != currentState.filter.genres) {
+                        currentState.filter.copy(genres = cleanedGenres)
+                    } else {
+                        currentState.filter
+                    }
+                    if (nextFilter != currentState.filter) {
+                        _uiState.update { it.copy(filter = nextFilter) }
+                    }
                     load(reset = true)
-                    val q = _uiState.value.searchQuery.trim()
-                    if (q.length >= 2) {
+                    val cur = _uiState.value
+                    if (cur.hasActiveQuery || !nextFilter.isDefault) {
                         searchJob?.cancel()
-                        searchJob = viewModelScope.launch { performSearch(q) }
+                        loadMoreDiscoverJob?.cancel()
+                        searchJob = viewModelScope.launch {
+                            performDiscover(cur.searchQuery.trim(), nextFilter, page = 0, reset = true)
+                        }
                     }
                 }
         }
@@ -200,46 +327,158 @@ class MangaBrowseViewModel @Inject constructor(
     fun onSearchQueryChange(query: String) {
         _uiState.update { it.copy(searchQuery = query) }
         searchJob?.cancel()
+        loadMoreDiscoverJob?.cancel()
         val trimmed = query.trim()
+        val currentFilter = _uiState.value.filter
         if (trimmed.isEmpty()) {
-            _uiState.update {
-                it.copy(
-                    searchResults = emptyList(),
-                    isSearching = false,
-                    hasSearched = false,
-                    searchError = null
-                )
+            if (!currentFilter.isDefault) {
+                searchJob = viewModelScope.launch {
+                    performDiscover("", currentFilter, page = 0, reset = true)
+                }
+            } else {
+                _uiState.update {
+                    it.copy(
+                        rawDiscoverResults = emptyList(),
+                        searchResults = emptyList(),
+                        isSearching = false,
+                        isLoadingMoreDiscover = false,
+                        discoverPage = 0,
+                        canLoadMoreDiscover = false,
+                        hasSearched = false,
+                        searchError = null
+                    )
+                }
             }
             return
         }
         if (trimmed.length < 2) return
         searchJob = viewModelScope.launch {
             delay(420)
-            performSearch(trimmed)
+            performDiscover(trimmed, currentFilter, page = 0, reset = true)
         }
     }
 
     fun submitSearch() {
-        val query = _uiState.value.searchQuery.trim()
-        if (query.isEmpty()) return
+        val cur = _uiState.value
+        val query = cur.searchQuery.trim()
+        if (query.isEmpty() && cur.filter.isDefault) return
         searchJob?.cancel()
-        searchJob = viewModelScope.launch { performSearch(query) }
+        loadMoreDiscoverJob?.cancel()
+        searchJob = viewModelScope.launch {
+            performDiscover(query, cur.filter, page = 0, reset = true)
+        }
     }
 
     fun clearSearch() {
         searchJob?.cancel()
-        _uiState.update {
-            it.copy(
-                searchQuery = "",
-                searchResults = emptyList(),
-                isSearching = false,
-                hasSearched = false,
-                searchError = null
-            )
+        loadMoreDiscoverJob?.cancel()
+        val currentFilter = _uiState.value.filter
+        if (!currentFilter.isDefault) {
+            _uiState.update { it.copy(searchQuery = "", searchError = null) }
+            searchJob = viewModelScope.launch {
+                performDiscover("", currentFilter, page = 0, reset = true)
+            }
+        } else {
+            _uiState.update {
+                it.copy(
+                    searchQuery = "",
+                    rawDiscoverResults = emptyList(),
+                    searchResults = emptyList(),
+                    isSearching = false,
+                    isLoadingMoreDiscover = false,
+                    discoverPage = 0,
+                    canLoadMoreDiscover = false,
+                    hasSearched = false,
+                    searchError = null
+                )
+            }
         }
     }
 
-    private suspend fun performSearch(query: String) {
+    fun updateFilter(transform: (MangaSearchFilter) -> MangaSearchFilter) {
+        val prev = _uiState.value
+        val nextFilter = transform(prev.filter)
+        if (nextFilter == prev.filter) return
+
+        searchJob?.cancel()
+        loadMoreDiscoverJob?.cancel()
+        val trimmed = prev.searchQuery.trim()
+        val clearStale = prev.filter.format != nextFilter.format ||
+            prev.filter.status != nextFilter.status ||
+            prev.filter.demographic != nextFilter.demographic ||
+            prev.filter.genres != nextFilter.genres ||
+            prev.filter.year != nextFilter.year ||
+            prev.filter.sort != nextFilter.sort
+
+        if (nextFilter.isDefault && trimmed.length < 2) {
+            _uiState.update {
+                it.copy(
+                    filter = nextFilter,
+                    rawDiscoverResults = emptyList(),
+                    searchResults = emptyList(),
+                    isSearching = false,
+                    isLoadingMoreDiscover = false,
+                    discoverPage = 0,
+                    canLoadMoreDiscover = false,
+                    hasSearched = false,
+                    searchError = null
+                )
+            }
+            return
+        }
+
+        _uiState.update { cur ->
+            val preview = if (clearStale) {
+                emptyList()
+            } else {
+                applyMangaFilters(cur.rawDiscoverResults, nextFilter, trustProviderScoped = true)
+            }
+            cur.copy(
+                filter = nextFilter,
+                rawDiscoverResults = if (clearStale) emptyList() else cur.rawDiscoverResults,
+                searchResults = preview,
+                discoverPage = 0,
+                isSearching = true,
+                isLoadingMoreDiscover = false,
+                hasSearched = true,
+                searchError = null
+            )
+        }
+        searchJob = viewModelScope.launch {
+            delay(150L)
+            performDiscover(trimmed, nextFilter, page = 0, reset = true)
+        }
+    }
+
+    fun toggleGenre(genre: String) {
+        updateFilter { it.toggleGenre(genre) }
+    }
+
+    fun applyPreset(preset: MangaDiscoveryPreset) {
+        updateFilter { preset.filter }
+    }
+
+    fun resetFilters() {
+        updateFilter { MangaSearchFilter() }
+    }
+
+    fun loadMoreDiscover() {
+        val cur = _uiState.value
+        if (cur.isSearching || cur.isLoadingMoreDiscover || !cur.canLoadMoreDiscover) return
+        if (!cur.hasActiveQuery && cur.filter.isDefault) return
+        val nextPage = cur.discoverPage + 1
+        loadMoreDiscoverJob?.cancel()
+        loadMoreDiscoverJob = viewModelScope.launch {
+            performDiscover(cur.searchQuery.trim(), cur.filter, page = nextPage, reset = false)
+        }
+    }
+
+    private suspend fun performDiscover(
+        query: String,
+        filter: MangaSearchFilter,
+        page: Int,
+        reset: Boolean
+    ) {
         val profile = profileRepo.getActiveProfileSnapshot()
         val settings = prefs.settings.first()
         val allowAdult = settings.allowAdultMangaSources && !profile.isKids
@@ -249,43 +488,77 @@ class MangaBrowseViewModel @Inject constructor(
             MangaSourceOption(descriptor, descriptor.id !in disabled)
         }
         _uiState.update {
-            it.copy(
-                isSearching = true,
-                hasSearched = true,
-                searchError = null,
-                allowAdult = allowAdult,
-                isKidsProfile = profile.isKids,
-                disabledProviders = disabled,
-                preferredLanguage = preferredLanguage,
-                providers = options
-            )
+            if (reset) {
+                it.copy(
+                    isSearching = true,
+                    isLoadingMoreDiscover = false,
+                    hasSearched = true,
+                    searchError = null,
+                    allowAdult = allowAdult,
+                    isKidsProfile = profile.isKids,
+                    disabledProviders = disabled,
+                    preferredLanguage = preferredLanguage,
+                    providers = options
+                )
+            } else {
+                it.copy(
+                    isLoadingMoreDiscover = true,
+                    searchError = null
+                )
+            }
         }
         if (MangaProviderCatalog.eligibleProviders(disabled, allowAdult).isEmpty()) {
             _uiState.update {
-                if (it.searchQuery.trim() != query) it
+                if (it.searchQuery.trim() != query || it.filter != filter) it
                 else it.copy(
+                    rawDiscoverResults = emptyList(),
                     searchResults = emptyList(),
                     isSearching = false,
+                    isLoadingMoreDiscover = false,
+                    canLoadMoreDiscover = false,
                     searchError = "No manga sources enabled."
                 )
             }
             return
         }
-        runCatching { mangaRepo.search(query, 0, disabled, allowAdult, preferredLanguage) }.fold(
+        runCatching {
+            if (filter.isDefault && query.isNotEmpty()) {
+                mangaRepo.search(query, page, disabled, allowAdult, preferredLanguage)
+            } else {
+                mangaRepo.discover(filter, query, page, disabled, allowAdult, preferredLanguage)
+            }
+        }.fold(
             onSuccess = { results ->
-                _uiState.update {
-                    if (it.searchQuery.trim() != query) it
-                    else it.copy(searchResults = results, isSearching = false)
+                _uiState.update { cur ->
+                    if (cur.searchQuery.trim() != query || cur.filter != filter) {
+                        cur
+                    } else {
+                        val mergedRaw = if (reset) results else (cur.rawDiscoverResults + results).distinctBy { it.key }
+                        val filtered = applyMangaFilters(mergedRaw, filter, trustProviderScoped = !filter.isDefault)
+                        cur.copy(
+                            rawDiscoverResults = mergedRaw,
+                            searchResults = filtered,
+                            discoverPage = page,
+                            canLoadMoreDiscover = results.isNotEmpty(),
+                            isSearching = false,
+                            isLoadingMoreDiscover = false
+                        )
+                    }
                 }
             },
             onFailure = { error ->
-                _uiState.update {
-                    if (it.searchQuery.trim() != query) it
-                    else it.copy(
-                        searchResults = emptyList(),
-                        isSearching = false,
-                        searchError = error.message ?: "Search failed"
-                    )
+                _uiState.update { cur ->
+                    if (cur.searchQuery.trim() != query || cur.filter != filter) {
+                        cur
+                    } else {
+                        cur.copy(
+                            rawDiscoverResults = if (reset) emptyList() else cur.rawDiscoverResults,
+                            searchResults = if (reset) emptyList() else cur.searchResults,
+                            isSearching = false,
+                            isLoadingMoreDiscover = false,
+                            searchError = error.message ?: "Could not load manga results"
+                        )
+                    }
                 }
             }
         )
@@ -302,13 +575,6 @@ class MangaBrowseViewModel @Inject constructor(
                 }
                 current.copy(disabledMangaProviders = next)
             }
-        }
-    }
-
-    fun setAllowAdult(allow: Boolean) {
-        if (_uiState.value.isKidsProfile) return
-        viewModelScope.launch {
-            prefs.updateSettings { it.copy(allowAdultMangaSources = allow) }
         }
     }
 

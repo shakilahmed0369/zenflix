@@ -5,8 +5,13 @@ import com.zenflix.core.model.MangaChapter
 import com.zenflix.core.model.MangaChapterPages
 import com.zenflix.core.model.MangaDetail
 import com.zenflix.core.model.MangaFormat
+import com.zenflix.core.model.MangaFormatFilter
 import com.zenflix.core.model.MangaPage
 import com.zenflix.core.model.MangaProviderCatalog
+import com.zenflix.core.model.MangaSearchFilter
+import com.zenflix.core.model.MangaSort
+import com.zenflix.core.model.MangaStatusFilter
+import com.zenflix.core.model.normalizeMangaGenreToken
 import com.zenflix.core.network.di.MangaOkHttp
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -43,6 +48,40 @@ class AsuraScansProvider @Inject constructor(
 
     override suspend fun search(query: String, page: Int, allowAdult: Boolean): List<MangaCard> =
         fetchList(page, allowAdult, "search=${MangaHttp.enc(query)}")
+
+    override suspend fun discover(
+        filter: MangaSearchFilter,
+        query: String,
+        page: Int,
+        allowAdult: Boolean,
+        preferredLanguage: String
+    ): List<MangaCard> {
+        val params = mutableListOf<String>()
+        val trimmed = query.trim()
+        if (trimmed.isNotEmpty()) {
+            params += "search=${MangaHttp.enc(trimmed)}"
+        }
+        when (filter.format) {
+            MangaFormatFilter.ALL -> Unit
+            MangaFormatFilter.MANGA -> params += "type=manga"
+            MangaFormatFilter.MANHWA -> params += "type=manhwa"
+            MangaFormatFilter.MANHUA -> params += "type=manhua"
+        }
+        if (filter.status != MangaStatusFilter.ANY && filter.status.asuraValue.isNotBlank()) {
+            params += "status=${filter.status.asuraValue}"
+        }
+        if (filter.genres.isNotEmpty()) {
+            val slugs = filter.genres.joinToString(",") { normalizeMangaGenreToken(it) }
+            params += "genres=${MangaHttp.enc(slugs)}"
+        }
+        val sortParam = when (filter.sort) {
+            MangaSort.LATEST -> "latest"
+            MangaSort.RATING -> "rating"
+            else -> "popular"
+        }
+        params += "sort=$sortParam&order=desc"
+        return fetchList(page, allowAdult, params.joinToString("&"))
+    }
 
     private suspend fun fetchList(page: Int, allowAdult: Boolean, extra: String): List<MangaCard> =
         onIo {

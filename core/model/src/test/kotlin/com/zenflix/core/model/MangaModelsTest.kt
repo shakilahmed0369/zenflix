@@ -101,4 +101,35 @@ class MangaModelsTest {
         assertEquals("All Languages", MangaLanguageCatalog.labelOf("all"))
         assertEquals("PT-BR", MangaLanguageCatalog.shortCode("pt-br"))
     }
+
+    @Test
+    fun mangaSearchFilterTracksGenresActiveCountAndStatusMatching() {
+        val initial = MangaSearchFilter()
+        assertTrue(initial.isDefault)
+        assertEquals(0, initial.activeCount)
+        assertFalse(initial.hasActiveChips)
+
+        val toggled = initial
+            .toggleGenre("Action")
+            .toggleGenre("Fantasy")
+            .toggleGenre("action")
+        assertEquals(listOf("Fantasy"), toggled.genres)
+
+        val custom = MangaSearchFilter(
+            format = MangaFormatFilter.MANHWA,
+            genres = listOf("Action", "Martial Arts"),
+            status = MangaStatusFilter.ONGOING,
+            demographic = MangaDemographicFilter.SHOUNEN,
+            minRating = 8.0,
+            year = 2024,
+            sort = MangaSort.RATING
+        )
+        assertFalse(custom.isDefault)
+        assertTrue(custom.hasActiveChips)
+        assertEquals(8, custom.activeCount)
+
+        assertTrue(MangaStatusFilter.ONGOING.matches("Releasing"))
+        assertTrue(MangaStatusFilter.COMPLETED.matches("Finished"))
+        assertFalse(MangaStatusFilter.COMPLETED.matches("Ongoing"))
+    }
 }

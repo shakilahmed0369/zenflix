@@ -12,14 +12,19 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -33,6 +38,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -42,6 +48,8 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -55,9 +63,11 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -106,15 +116,24 @@ import coil3.request.crossfade
 import coil3.request.maxBitmapSize
 import coil3.size.Dimension
 import coil3.size.Size
+import com.zenflix.core.model.ADULT_MANGA_GENRES
+import com.zenflix.core.model.MANGA_EXACT_YEARS
+import com.zenflix.core.model.MANGA_GENRE_OPTIONS
 import com.zenflix.core.model.MangaCard
 import com.zenflix.core.model.MangaChapter
+import com.zenflix.core.model.MangaDemographicFilter
 import com.zenflix.core.model.MangaDetail
+import com.zenflix.core.model.MangaDiscoveryPreset
 import com.zenflix.core.model.MangaFormat
+import com.zenflix.core.model.MangaFormatFilter
 import com.zenflix.core.model.MangaLanguageCatalog
 import com.zenflix.core.model.MangaPage
 import com.zenflix.core.model.MangaProgress
 import com.zenflix.core.model.MangaReaderMode
 import com.zenflix.core.model.MangaSavedItem
+import com.zenflix.core.model.MangaSearchFilter
+import com.zenflix.core.model.MangaSort
+import com.zenflix.core.model.MangaStatusFilter
 import com.zenflix.core.ui.components.BadgePill
 import com.zenflix.core.ui.components.ZenflixFilterPill
 import com.zenflix.core.ui.components.zenflixGlass
@@ -276,6 +295,7 @@ fun MobileMangaHomeScreen(
     val focusManager = LocalFocusManager.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var showSources by remember { mutableStateOf(false) }
+    var showFilterSheet by remember { mutableStateOf(false) }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -329,15 +349,44 @@ fun MobileMangaHomeScreen(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            IconButton(
-                onClick = { showSources = true },
-                modifier = Modifier.zenflixGlass(shape = CircleShape, alpha = 0.72f)
-            ) {
-                Icon(
-                    imageVector = ZenflixIcons.Filter,
-                    contentDescription = "Manga sources",
-                    tint = Color.White
-                )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                IconButton(
+                    onClick = { showSources = true },
+                    modifier = Modifier.zenflixGlass(shape = CircleShape, alpha = 0.72f)
+                ) {
+                    Icon(
+                        imageVector = ZenflixIcons.Server,
+                        contentDescription = "Manga sources",
+                        tint = Color.White,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
+                IconButton(
+                    onClick = { showFilterSheet = true },
+                    modifier = Modifier.zenflixGlass(
+                        shape = CircleShape,
+                        alpha = 0.78f,
+                        borderAlphaTop = if (state.filter.isDefault) 0.22f else 0.42f,
+                        baseColor = if (state.filter.isDefault) ZenflixColors.Surface else ZenflixColors.SurfaceElevated
+                    )
+                ) {
+                    BadgedBox(
+                        badge = {
+                            if (state.filter.activeCount > 0) {
+                                Badge(containerColor = ZenflixColors.Primary) {
+                                    Text("${state.filter.activeCount}", color = Color.White, fontSize = 10.sp)
+                                }
+                            }
+                        }
+                    ) {
+                        Icon(
+                            imageVector = ZenflixIcons.Tune,
+                            contentDescription = "Manga filters & sort",
+                            tint = if (state.filter.isDefault) Color.White else ZenflixColors.Secondary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
             }
         }
 
@@ -351,12 +400,84 @@ fun MobileMangaHomeScreen(
             onClear = vm::clearSearch
         )
 
-        val searchActive = state.searchQuery.isNotBlank() || state.hasSearched
-        if (searchActive) {
+        if (state.filter.hasActiveChips) {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                if (state.filter.format != MangaFormatFilter.ALL) {
+                    item(key = "mf_format") {
+                        ZenflixFilterPill(
+                            label = "${state.filter.format.label} ×",
+                            selected = true,
+                            onClick = { vm.updateFilter { it.copy(format = MangaFormatFilter.ALL) } }
+                        )
+                    }
+                }
+                items(state.filter.genres, key = { "mf_g_$it" }) { genre ->
+                    ZenflixFilterPill(
+                        label = "$genre ×",
+                        selected = true,
+                        onClick = { vm.toggleGenre(genre) }
+                    )
+                }
+                if (state.filter.status != MangaStatusFilter.ANY) {
+                    item(key = "mf_status") {
+                        ZenflixFilterPill(
+                            label = "${state.filter.status.label} ×",
+                            selected = true,
+                            onClick = { vm.updateFilter { it.copy(status = MangaStatusFilter.ANY) } }
+                        )
+                    }
+                }
+                if (state.filter.demographic != MangaDemographicFilter.ANY) {
+                    item(key = "mf_demo") {
+                        ZenflixFilterPill(
+                            label = "${state.filter.demographic.label} ×",
+                            selected = true,
+                            onClick = { vm.updateFilter { it.copy(demographic = MangaDemographicFilter.ANY) } }
+                        )
+                    }
+                }
+                if (state.filter.minRating != null) {
+                    item(key = "mf_rating") {
+                        val r = state.filter.minRating!!
+                        val rLabel = if (r % 1.0 == 0.0) "${r.toInt()}+ ★ ×" else "$r+ ★ ×"
+                        ZenflixFilterPill(
+                            label = rLabel,
+                            selected = true,
+                            onClick = { vm.updateFilter { it.copy(minRating = null) } }
+                        )
+                    }
+                }
+                if (state.filter.year != null) {
+                    item(key = "mf_year") {
+                        ZenflixFilterPill(
+                            label = "${state.filter.year} ×",
+                            selected = true,
+                            onClick = { vm.updateFilter { it.copy(year = null) } }
+                        )
+                    }
+                }
+                item(key = "mf_reset") {
+                    ZenflixFilterPill(
+                        label = "Reset",
+                        selected = false,
+                        onClick = vm::resetFilters
+                    )
+                }
+            }
+        }
+
+        if (state.isFilterOrSearchActive) {
             MangaSearchContent(
                 state = state,
                 bottomClearance = bottomClearance,
                 onOpenManga = onOpenManga,
+                onOpenFilters = { showFilterSheet = true },
+                onResetFilters = vm::resetFilters,
+                onLoadMore = vm::loadMoreDiscover,
                 onRetry = vm::submitSearch
             )
         } else {
@@ -377,8 +498,20 @@ fun MobileMangaHomeScreen(
             state = state,
             onDismiss = { showSources = false },
             onToggleProvider = vm::toggleProvider,
-            onSetAllowAdult = vm::setAllowAdult,
             onSelectLanguage = vm::setPreferredLanguage
+        )
+    }
+
+    if (showFilterSheet) {
+        MangaFilterModalSheet(
+            state = state,
+            onDismiss = { showFilterSheet = false },
+            onUpdateFilter = vm::updateFilter,
+            onToggleGenre = vm::toggleGenre,
+            onReset = {
+                vm.resetFilters()
+                showFilterSheet = false
+            }
         )
     }
 }
@@ -457,11 +590,29 @@ private fun MangaSearchContent(
     state: MangaBrowseUiState,
     bottomClearance: androidx.compose.ui.unit.Dp,
     onOpenManga: (MangaCard) -> Unit,
+    onOpenFilters: () -> Unit,
+    onResetFilters: () -> Unit,
+    onLoadMore: () -> Unit,
     onRetry: () -> Unit
 ) {
     val query = state.searchQuery.trim()
+    val gridState = rememberLazyGridState()
+    val shouldLoadMore by remember(state.canLoadMoreDiscover, state.searchResults.size) {
+        derivedStateOf {
+            val lastVisible = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            state.canLoadMoreDiscover &&
+                !state.isSearching &&
+                !state.isLoadingMoreDiscover &&
+                state.searchResults.isNotEmpty() &&
+                lastVisible >= state.searchResults.size - 8
+        }
+    }
+    LaunchedEffect(shouldLoadMore) {
+        if (shouldLoadMore) onLoadMore()
+    }
+
     when {
-        query.length < 2 && !state.hasSearched -> {
+        query.length == 1 && state.filter.isDefault && !state.hasSearched -> {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(
                     text = "Type at least 2 characters to search.",
@@ -470,44 +621,320 @@ private fun MangaSearchContent(
                 )
             }
         }
-        state.isSearching -> {
+        state.isSearching && state.searchResults.isEmpty() -> {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     CircularProgressIndicator(color = ZenflixColors.Primary, strokeWidth = 2.5.dp)
                     Spacer(Modifier.height(12.dp))
-                    Text("Searching...", color = ZenflixColors.OnSurfaceMuted, fontSize = 13.sp)
+                    Text(
+                        text = if (state.hasActiveQuery) "Searching..." else "Finding matching comics...",
+                        color = ZenflixColors.OnSurfaceMuted,
+                        fontSize = 13.sp
+                    )
                 }
             }
         }
-        state.searchError != null -> {
+        state.searchError != null && state.searchResults.isEmpty() -> {
             MangaMessageState(
                 message = state.searchError.orEmpty(),
                 actionLabel = "Retry",
                 onAction = onRetry
             )
         }
-        state.searchResults.isEmpty() -> {
-            MangaMessageState(
-                message = "No results found for \"$query\".",
-                actionLabel = "Retry",
-                onAction = onRetry
-            )
+        !state.isSearching && state.searchResults.isEmpty() -> {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 24.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = when {
+                        state.hasActiveQuery && !state.filter.isDefault ->
+                            "No matches for \"$query\" with the active filters."
+                        state.hasActiveQuery -> "No results found for \"$query\"."
+                        else -> "No comics match the selected filters."
+                    },
+                    color = ZenflixColors.OnSurfaceMuted,
+                    fontSize = 14.sp,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(Modifier.height(14.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedButton(onClick = onOpenFilters) {
+                        Text("Adjust Filters")
+                    }
+                    if (!state.filter.isDefault) {
+                        OutlinedButton(onClick = onResetFilters) {
+                            Text("Reset Filters")
+                        }
+                    }
+                }
+            }
         }
         else -> {
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = 112.dp),
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = bottomClearance + 24.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                gridItems(state.searchResults, key = { it.key }) { card ->
-                    MangaPosterCard(
-                        card = card,
-                        onClick = { onOpenManga(card) },
-                        modifier = Modifier.fillMaxWidth()
+            Column(modifier = Modifier.fillMaxSize()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "${state.searchResults.size} ${if (state.searchResults.size == 1) "match" else "matches"}",
+                        color = ZenflixColors.OnSurfaceMuted,
+                        fontSize = 12.sp
+                    )
+                    Text(
+                        text = "Sort: ${state.filter.sort.label}",
+                        color = ZenflixColors.Secondary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.clickable(onClick = onOpenFilters)
                     )
                 }
+                LazyVerticalGrid(
+                    state = gridState,
+                    columns = GridCells.Adaptive(minSize = 112.dp),
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = bottomClearance + 24.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    gridItems(state.searchResults, key = { it.key }) { card ->
+                        MangaPosterCard(
+                            card = card,
+                            onClick = { onOpenManga(card) },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    if (state.isLoadingMoreDiscover) {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                CircularProgressIndicator(color = ZenflixColors.Primary, strokeWidth = 2.5.dp, modifier = Modifier.size(26.dp))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun MangaFilterModalSheet(
+    state: MangaBrowseUiState,
+    onDismiss: () -> Unit,
+    onUpdateFilter: ((MangaSearchFilter) -> MangaSearchFilter) -> Unit,
+    onToggleGenre: (String) -> Unit,
+    onReset: () -> Unit
+) {
+    var showAllGenres by remember { mutableStateOf(false) }
+    val genreChoices = remember(state.filter.genres, state.allowAdult, state.isKidsProfile, showAllGenres) {
+        val adultPrefix = if (state.allowAdult && !state.isKidsProfile) ADULT_MANGA_GENRES else emptyList()
+        val allOptions = (adultPrefix + MANGA_GENRE_OPTIONS).distinctBy { it.trim().lowercase() }
+        if (showAllGenres) allOptions else {
+            val priorityFirst = (state.filter.genres + adultPrefix).distinctBy { it.trim().lowercase() }
+            val rest = allOptions.filterNot { g -> priorityFirst.any { it.equals(g, ignoreCase = true) } }
+            (priorityFirst + rest).take(16)
+        }
+    }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = ZenflixColors.Surface
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 640.dp)
+                .padding(horizontal = 20.dp)
+                .navigationBarsPadding()
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text("Manga & Comic Filters", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        text = if (state.filter.isDefault) {
+                            "Combine format, multiple genres, status & more"
+                        } else {
+                            "${state.filter.activeCount} active filter${if (state.filter.activeCount == 1) "" else "s"}"
+                        },
+                        color = ZenflixColors.OnSurfaceMuted,
+                        fontSize = 12.sp
+                    )
+                }
+                TextButton(onClick = onReset) {
+                    Text("Reset All")
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Text("Format", color = ZenflixColors.OnSurfaceMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    MangaFormatFilter.entries.forEach { fmt ->
+                        ZenflixFilterPill(
+                            label = fmt.label,
+                            selected = state.filter.format == fmt,
+                            onClick = { onUpdateFilter { it.copy(format = fmt) } }
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Genres (Combine Multiple)",
+                        color = ZenflixColors.OnSurfaceMuted,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (state.filter.genres.isNotEmpty()) {
+                            Text(
+                                text = "Clear (${state.filter.genres.size})",
+                                color = ZenflixColors.Secondary,
+                                fontSize = 12.sp,
+                                modifier = Modifier.clickable {
+                                    onUpdateFilter { it.copy(genres = emptyList()) }
+                                }
+                            )
+                        }
+                        Text(
+                            text = if (showAllGenres) "Less" else "Show all",
+                            color = ZenflixColors.Secondary,
+                            fontSize = 12.sp,
+                            modifier = Modifier.clickable { showAllGenres = !showAllGenres }
+                        )
+                    }
+                }
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    ZenflixFilterPill(
+                        label = "All Genres",
+                        selected = state.filter.genres.isEmpty(),
+                        onClick = { onUpdateFilter { it.copy(genres = emptyList()) } }
+                    )
+                    genreChoices.forEach { genre ->
+                        ZenflixFilterPill(
+                            label = genre,
+                            selected = state.filter.hasGenre(genre),
+                            onClick = { onToggleGenre(genre) }
+                        )
+                    }
+                }
+
+                Text("Sort By", color = ZenflixColors.OnSurfaceMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(MangaSort.entries) { sortOpt ->
+                        ZenflixFilterPill(
+                            label = sortOpt.label,
+                            selected = state.filter.sort == sortOpt,
+                            onClick = { onUpdateFilter { it.copy(sort = sortOpt) } }
+                        )
+                    }
+                }
+
+                Text("Publication Status", color = ZenflixColors.OnSurfaceMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(MangaStatusFilter.entries) { st ->
+                        ZenflixFilterPill(
+                            label = st.label,
+                            selected = state.filter.status == st,
+                            onClick = { onUpdateFilter { it.copy(status = st) } }
+                        )
+                    }
+                }
+
+                Text("Demographic", color = ZenflixColors.OnSurfaceMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(MangaDemographicFilter.entries) { demo ->
+                        ZenflixFilterPill(
+                            label = demo.label,
+                            selected = state.filter.demographic == demo,
+                            onClick = { onUpdateFilter { it.copy(demographic = demo) } }
+                        )
+                    }
+                }
+
+                Text("Minimum Rating", color = ZenflixColors.OnSurfaceMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(listOf(null to "Any", 7.0 to "7+", 8.0 to "8+", 8.5 to "8.5+")) { (valRating, label) ->
+                        ZenflixFilterPill(
+                            label = label,
+                            selected = state.filter.minRating == valRating,
+                            onClick = { onUpdateFilter { it.copy(minRating = valRating) } }
+                        )
+                    }
+                }
+
+                Text("Release Year", color = ZenflixColors.OnSurfaceMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item {
+                        ZenflixFilterPill(
+                            label = "Any Year",
+                            selected = state.filter.year == null,
+                            onClick = { onUpdateFilter { it.copy(year = null) } }
+                        )
+                    }
+                    items(MANGA_EXACT_YEARS) { yr ->
+                        ZenflixFilterPill(
+                            label = yr.toString(),
+                            selected = state.filter.year == yr,
+                            onClick = {
+                                onUpdateFilter {
+                                    it.copy(year = if (it.year == yr) null else yr)
+                                }
+                            }
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(6.dp))
+            }
+
+            val buttonLabel = when {
+                state.isSearching -> "Loading Results..."
+                state.isFilterOrSearchActive && state.searchResults.isNotEmpty() ->
+                    "Show ${state.searchResults.size} Results"
+                else -> "Done"
+            }
+            Button(
+                onClick = onDismiss,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 12.dp)
+            ) {
+                Text(buttonLabel, fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -874,7 +1301,6 @@ private fun MangaSourcesSheet(
     state: MangaBrowseUiState,
     onDismiss: () -> Unit,
     onToggleProvider: (String) -> Unit,
-    onSetAllowAdult: (Boolean) -> Unit,
     onSelectLanguage: (String) -> Unit
 ) {
     ModalBottomSheet(
@@ -930,35 +1356,6 @@ private fun MangaSourcesSheet(
                 if (index < state.providers.lastIndex) {
                     HorizontalDivider(color = ZenflixColors.Divider)
                 }
-            }
-            HorizontalDivider(color = ZenflixColors.Divider, modifier = Modifier.padding(top = 4.dp, bottom = 10.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Adult sources",
-                        color = ZenflixColors.OnSurface,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-                    Text(
-                        text = if (state.isKidsProfile) {
-                            "Hidden for kids profiles"
-                        } else {
-                            "Include 18+ titles and sources in results"
-                        },
-                        color = ZenflixColors.OnSurfaceMuted,
-                        fontSize = 11.sp
-                    )
-                }
-                Switch(
-                    checked = state.allowAdult && !state.isKidsProfile,
-                    onCheckedChange = onSetAllowAdult,
-                    enabled = !state.isKidsProfile
-                )
             }
             if (state.providers.count { it.enabled } == 0) {
                 Text(

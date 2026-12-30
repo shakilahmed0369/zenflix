@@ -4,6 +4,9 @@ import com.zenflix.core.model.MangaCard
 import com.zenflix.core.model.MangaChapter
 import com.zenflix.core.model.MangaChapterPages
 import com.zenflix.core.model.MangaDetail
+import com.zenflix.core.model.MangaLanguageCatalog
+import com.zenflix.core.model.MangaSearchFilter
+import com.zenflix.core.model.MangaSort
 import com.zenflix.core.network.anime.AnimeHttp
 import com.zenflix.core.network.anime.AnimeText
 import kotlinx.coroutines.Dispatchers
@@ -41,6 +44,21 @@ interface MangaSourceProvider {
 
     suspend fun search(query: String, page: Int, allowAdult: Boolean, preferredLanguage: String): List<MangaCard> =
         search(query, page, allowAdult)
+
+    suspend fun discover(
+        filter: MangaSearchFilter,
+        query: String,
+        page: Int,
+        allowAdult: Boolean,
+        preferredLanguage: String = MangaLanguageCatalog.DEFAULT
+    ): List<MangaCard> {
+        val trimmed = query.trim()
+        return when {
+            trimmed.isNotEmpty() -> search(trimmed, page, allowAdult, preferredLanguage)
+            filter.sort == MangaSort.LATEST -> latest(page, allowAdult, preferredLanguage)
+            else -> popular(page, allowAdult, preferredLanguage)
+        }
+    }
 
     suspend fun getDetail(card: MangaCard, allowAdult: Boolean): MangaDetail
 

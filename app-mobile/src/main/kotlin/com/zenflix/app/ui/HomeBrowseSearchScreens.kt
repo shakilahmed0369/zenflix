@@ -107,6 +107,7 @@ import com.zenflix.core.ui.theme.LocalLiteMode
 import com.zenflix.core.ui.theme.ZenflixColors
 import com.zenflix.core.ui.theme.ZenflixTypography
 import com.zenflix.core.ui.theme.parseHexColorOrDefault
+import com.zenflix.core.ui.vm.ADULT_SEARCH_GENRES
 import com.zenflix.core.ui.vm.ANIME_SEARCH_GENRES
 import com.zenflix.core.ui.vm.DEFAULT_SEARCH_GENRES
 import com.zenflix.core.ui.vm.HomeViewModel
@@ -855,167 +856,162 @@ fun MobileBrowseScreen(
 
         Spacer(Modifier.height(10.dp))
 
-        if (searchFocused && !state.hasActiveQuery && state.filter.isDefault) {
-            SearchEmptyDiscoveryHub(
-                recentSearches = recents,
-                bottomClearance = bottomClearance,
-                onSelectRecent = {
-                    vm.onQueryChange(it)
-                    focusManager.clearFocus()
-                },
-                onApplyPreset = { preset ->
-                    vm.applyPreset(preset)
-                    focusManager.clearFocus()
-                },
-                onPickGenre = { genre ->
-                    vm.toggleGenre(genre)
-                    focusManager.clearFocus()
-                },
-                onOpenAllFilters = {
-                    focusManager.clearFocus()
-                    showFilterSheet = true
-                },
-                onDismissSearch = { focusManager.clearFocus() }
-            )
-        } else {
-            val formattedTotal = remember(state.total) {
-                java.text.NumberFormat.getIntegerInstance().format(state.total)
-            }
-            val captionLabel = when {
-                state.hasActiveQuery && state.isSearching && displayed.isEmpty() -> "Searching catalog..."
-                state.hasActiveQuery -> "Matching titles"
-                state.isSearching && displayed.isEmpty() -> "Finding matching titles..."
-                !state.filter.isDefault && state.total > 0 ->
-                    if (displayed.size < state.rawDisplayedCount) {
-                        "${displayed.size} shown of $formattedTotal matches"
-                    } else {
-                        "Filtered results"
-                    }
-                else -> "Popular catalog"
-            }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+        if (searchFocused && !state.hasActiveQuery && recents.isNotEmpty()) {
+            LazyRow(
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Text(captionLabel, color = ZenflixColors.OnSurfaceMuted, fontSize = 12.sp)
-                Text(
-                    text = "Sort: ${state.filter.sort.label}",
-                    color = ZenflixColors.Secondary,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier.clickable { showFilterSheet = true }
-                )
-            }
-
-            if (state.isSearching && displayed.isEmpty()) {
-                if (state.hasActiveQuery) {
-                    Box(modifier = Modifier.padding(horizontal = 16.dp)) {
-                        ListRowsSkeleton(rowCount = 6, showThumb = true, bottomClearance = bottomClearance)
-                    }
-                } else {
-                    PosterGridSkeleton(bottomClearance = bottomClearance)
-                }
-            } else if (!state.isSearching && displayed.isEmpty()) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 32.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text(
-                        text = when {
-                            state.hasActiveQuery && state.rawDisplayedCount > 0 && !state.filter.isDefault ->
-                                "No matches for \"${state.query.trim()}\" with these filters"
-                            state.hasActiveQuery -> "No results found for \"${state.query.trim()}\""
-                            else -> "No titles match these combined filters"
-                        },
-                        color = ZenflixColors.OnSurfaceMuted,
-                        fontSize = 14.sp
+                items(recents) { recentQuery ->
+                    ZenflixFilterPill(
+                        label = recentQuery,
+                        selected = false,
+                        onClick = {
+                            vm.onQueryChange(recentQuery)
+                            focusManager.clearFocus()
+                        }
                     )
-                    if (state.error != null) {
-                        Text(
-                            text = state.error ?: "",
-                            color = ZenflixColors.OnSurfaceMuted.copy(alpha = 0.7f),
-                            fontSize = 12.sp
-                        )
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        OutlinedButton(onClick = { showFilterSheet = true }) {
-                            Text("Adjust Filters")
-                        }
-                        if (!state.filter.isDefault) {
-                            OutlinedButton(onClick = vm::resetFilters) {
-                                Text("Reset Filters")
-                            }
-                        }
-                    }
                 }
-            } else if (state.hasActiveQuery) {
-                LazyColumn(
-                    state = resultsListState,
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    contentPadding = PaddingValues(
-                        start = 16.dp,
-                        top = 4.dp,
-                        end = 16.dp,
-                        bottom = bottomClearance + 16.dp
-                    ),
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    items(displayed, key = { it.id }) { card ->
-                        SearchResultRow(card = card) {
-                            vm.commitSearch(state.query)
-                            onOpenTitle(card.id)
-                        }
-                    }
-                    if (state.isLoadingMore) {
-                        item(key = "loading_more_list") {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                CircularProgressIndicator(modifier = Modifier.size(26.dp))
-                            }
-                        }
-                    }
+            }
+        }
+
+        val formattedTotal = remember(state.total) {
+            java.text.NumberFormat.getIntegerInstance().format(state.total)
+        }
+        val captionLabel = when {
+            state.hasActiveQuery && state.isSearching && displayed.isEmpty() -> "Searching catalog..."
+            state.hasActiveQuery -> "Matching titles"
+            state.isSearching && displayed.isEmpty() -> "Finding matching titles..."
+            !state.filter.isDefault && state.total > 0 ->
+                if (displayed.size < state.rawDisplayedCount) {
+                    "${displayed.size} shown of $formattedTotal matches"
+                } else {
+                    "Filtered results"
+                }
+            else -> "Popular catalog"
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(captionLabel, color = ZenflixColors.OnSurfaceMuted, fontSize = 12.sp)
+            Text(
+                text = "Sort: ${state.filter.sort.label}",
+                color = ZenflixColors.Secondary,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.clickable { showFilterSheet = true }
+            )
+        }
+
+        if (state.isSearching && displayed.isEmpty()) {
+            if (state.hasActiveQuery) {
+                Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                    ListRowsSkeleton(rowCount = 6, showThumb = true, bottomClearance = bottomClearance)
                 }
             } else {
-                LazyVerticalGrid(
-                    state = gridState,
-                    columns = GridCells.Adaptive(minSize = 112.dp),
-                    contentPadding = PaddingValues(
-                        start = 16.dp,
-                        top = 4.dp,
-                        end = 16.dp,
-                        bottom = bottomClearance + 20.dp
-                    ),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    items(displayed, key = { it.id }) { card ->
-                        PosterCard(
-                            card = card,
-                            onClick = { onOpenTitle(card.id) },
-                            widthDp = 120
-                        )
+                PosterGridSkeleton(bottomClearance = bottomClearance)
+            }
+        } else if (!state.isSearching && displayed.isEmpty()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = when {
+                        state.hasActiveQuery && state.rawDisplayedCount > 0 && !state.filter.isDefault ->
+                            "No matches for \"${state.query.trim()}\" with these filters"
+                        state.hasActiveQuery -> "No results found for \"${state.query.trim()}\""
+                        else -> "No titles match these combined filters"
+                    },
+                    color = ZenflixColors.OnSurfaceMuted,
+                    fontSize = 14.sp
+                )
+                if (state.error != null) {
+                    Text(
+                        text = state.error ?: "",
+                        color = ZenflixColors.OnSurfaceMuted.copy(alpha = 0.7f),
+                        fontSize = 12.sp
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedButton(onClick = { showFilterSheet = true }) {
+                        Text("Adjust Filters")
                     }
-                    if (state.isLoadingMore) {
-                        item(span = { GridItemSpan(maxLineSpan) }) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                CircularProgressIndicator(modifier = Modifier.size(28.dp))
-                            }
+                    if (!state.filter.isDefault) {
+                        OutlinedButton(onClick = vm::resetFilters) {
+                            Text("Reset Filters")
+                        }
+                    }
+                }
+            }
+        } else if (state.hasActiveQuery) {
+            LazyColumn(
+                state = resultsListState,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    top = 4.dp,
+                    end = 16.dp,
+                    bottom = bottomClearance + 16.dp
+                ),
+                modifier = Modifier.fillMaxSize()
+            ) {
+                items(displayed, key = { it.id }) { card ->
+                    SearchResultRow(card = card) {
+                        vm.commitSearch(state.query)
+                        onOpenTitle(card.id)
+                    }
+                }
+                if (state.isLoadingMore) {
+                    item(key = "loading_more_list") {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            CircularProgressIndicator(modifier = Modifier.size(26.dp))
+                        }
+                    }
+                }
+            }
+        } else {
+            LazyVerticalGrid(
+                state = gridState,
+                columns = GridCells.Adaptive(minSize = 112.dp),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    top = 4.dp,
+                    end = 16.dp,
+                    bottom = bottomClearance + 20.dp
+                ),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+                modifier = Modifier.fillMaxSize()
+            ) {
+                items(displayed, key = { it.id }) { card ->
+                    PosterCard(
+                        card = card,
+                        onClick = { onOpenTitle(card.id) },
+                        widthDp = 120
+                    )
+                }
+                if (state.isLoadingMore) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            CircularProgressIndicator(modifier = Modifier.size(28.dp))
                         }
                     }
                 }
@@ -1037,184 +1033,6 @@ fun MobileBrowseScreen(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun SearchEmptyDiscoveryHub(
-    recentSearches: List<String>,
-    bottomClearance: androidx.compose.ui.unit.Dp,
-    onSelectRecent: (String) -> Unit,
-    onApplyPreset: (SearchDiscoveryPreset) -> Unit,
-    onPickGenre: (String) -> Unit,
-    onOpenAllFilters: () -> Unit,
-    onDismissSearch: () -> Unit
-) {
-    LazyColumn(
-        verticalArrangement = Arrangement.spacedBy(18.dp),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = bottomClearance + 24.dp),
-        modifier = Modifier.fillMaxSize()
-    ) {
-        if (recentSearches.isNotEmpty()) {
-            item(key = "recents") {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            "Recent Searches",
-                            color = ZenflixColors.OnSurfaceMuted,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            text = "Back to grid",
-                            color = ZenflixColors.Secondary,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier.clickable(onClick = onDismissSearch)
-                        )
-                    }
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(recentSearches) { q ->
-                            ZenflixFilterPill(
-                                label = q,
-                                selected = false,
-                                onClick = { onSelectRecent(q) }
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        item(key = "presets_header") {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    Text(
-                        text = "Discover by Filter Combos",
-                        style = ZenflixTypography.RailTitle.copy(fontSize = 17.sp)
-                    )
-                    Text(
-                        text = "Pick a combination or use Filters without typing",
-                        color = ZenflixColors.OnSurfaceMuted,
-                        fontSize = 12.sp
-                    )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    if (recentSearches.isEmpty()) {
-                        Text(
-                            text = "Grid",
-                            color = ZenflixColors.OnSurfaceMuted,
-                            fontSize = 12.sp,
-                            modifier = Modifier.clickable(onClick = onDismissSearch)
-                        )
-                    }
-                    Text(
-                        text = "Custom",
-                        color = ZenflixColors.Secondary,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.clickable(onClick = onOpenAllFilters)
-                    )
-                }
-            }
-        }
-
-        items(SEARCH_DISCOVERY_PRESETS.chunked(2)) { pair ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(IntrinsicSize.Max),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                pair.forEach { preset ->
-                    SearchPresetCard(
-                        preset = preset,
-                        onClick = { onApplyPreset(preset) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                    )
-                }
-                if (pair.size == 1) {
-                    Spacer(Modifier.weight(1f))
-                }
-            }
-        }
-
-        item(key = "genre_starter") {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = "Explore Genres",
-                    style = ZenflixTypography.RailTitle.copy(fontSize = 16.sp)
-                )
-                val starterGenres = listOf(
-                    "Action", "Adventure", "Fantasy", "Sci-Fi", "Thriller",
-                    "Comedy", "Drama", "Mystery", "Horror", "Romance",
-                    "Supernatural", "Slice of Life", "Psychological", "Mecha", "Shounen"
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    starterGenres.forEach { genre ->
-                        ZenflixFilterPill(
-                            label = genre,
-                            selected = false,
-                            onClick = { onPickGenre(genre) }
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SearchPresetCard(
-    preset: SearchDiscoveryPreset,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier = modifier
-            .zenflixGlass(
-                shape = RoundedCornerShape(14.dp),
-                alpha = 0.78f,
-                borderAlphaTop = 0.22f,
-                borderAlphaBottom = 0.06f
-            )
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        Text(
-            text = preset.title,
-            color = Color.White,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 2,
-            minLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        Text(
-            text = preset.subtitle,
-            color = ZenflixColors.Secondary,
-            fontSize = 11.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
-}
-
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun SearchFilterModalSheet(
@@ -1225,14 +1043,22 @@ private fun SearchFilterModalSheet(
     onReset: () -> Unit
 ) {
     var showAllGenres by remember { mutableStateOf(false) }
-    val genreChoices = remember(state.availableGenres, state.filter.type, state.filter.genres, showAllGenres) {
+    val genreChoices = remember(
+        state.availableGenres,
+        state.filter.type,
+        state.filter.genres,
+        state.allowAdultContent,
+        state.isKidsProfile,
+        showAllGenres
+    ) {
         val base = if (state.filter.type.isAnimeFamily) ANIME_SEARCH_GENRES else DEFAULT_SEARCH_GENRES
-        val combined = (base + state.availableGenres + state.filter.genres)
+        val adultPrefix = if (state.allowAdultContent && !state.isKidsProfile) ADULT_SEARCH_GENRES else emptyList()
+        val combined = (adultPrefix + base + state.availableGenres + state.filter.genres)
             .distinctBy { it.trim().lowercase() }
-        if (showAllGenres || combined.size <= 14) combined else {
-            val selectedFirst = state.filter.genres
-            val rest = combined.filterNot { g -> selectedFirst.any { it.equals(g, ignoreCase = true) } }
-            (selectedFirst + rest).take(14)
+        if (showAllGenres || combined.size <= 16) combined else {
+            val priorityFirst = (state.filter.genres + adultPrefix).distinctBy { it.trim().lowercase() }
+            val rest = combined.filterNot { g -> priorityFirst.any { it.equals(g, ignoreCase = true) } }
+            (priorityFirst + rest).take(16)
         }
     }
 
@@ -1312,7 +1138,7 @@ private fun SearchFilterModalSheet(
                                 }
                             )
                         }
-                        if (state.availableGenres.size > 14) {
+                        if (state.availableGenres.size > 16) {
                             Text(
                                 text = if (showAllGenres) "Less" else "Show all",
                                 color = ZenflixColors.Secondary,
@@ -1491,8 +1317,11 @@ private fun SearchFilterModalSheet(
                     }
                 }
 
-                FilterSectionHeader("Quality & Availability")
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterSectionHeader("Quality & Content")
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     ZenflixFilterPill(
                         label = "4K UHD Only",
                         selected = state.filter.uhdOnly,

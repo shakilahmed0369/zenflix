@@ -363,3 +363,215 @@ object MangaLanguageCatalog {
 
     fun shortCode(code: String?): String = normalize(code).uppercase()
 }
+
+enum class MangaFormatFilter(
+    val label: String,
+    val format: MangaFormat? = null
+) {
+    ALL("All Formats"),
+    MANGA("Manga", MangaFormat.MANGA),
+    MANHWA("Manhwa", MangaFormat.MANHWA),
+    MANHUA("Manhua", MangaFormat.MANHUA)
+}
+
+enum class MangaStatusFilter(
+    val label: String,
+    val mangadexValue: String = "",
+    val comixValue: String = "",
+    val asuraValue: String = "",
+    val weebCentralValue: String = ""
+) {
+    ANY("Any Status"),
+    ONGOING("Ongoing", "ongoing", "releasing", "ongoing", "Ongoing"),
+    COMPLETED("Completed", "completed", "finished", "completed", "Complete"),
+    HIATUS("Hiatus", "hiatus", "on_hiatus", "hiatus", "Hiatus"),
+    CANCELLED("Cancelled", "cancelled", "discontinued", "dropped", "Canceled");
+
+    fun matches(rawStatus: String?): Boolean {
+        if (this == ANY) return true
+        val norm = rawStatus?.trim()?.lowercase().orEmpty()
+        if (norm.isEmpty()) return false
+        return when (this) {
+            ANY -> true
+            ONGOING -> norm.contains("ongoing") || norm.contains("releasing") || norm.contains("publishing")
+            COMPLETED -> norm.contains("complet") || norm.contains("finished") || norm == "ended"
+            HIATUS -> norm.contains("hiatus")
+            CANCELLED -> norm.contains("cancel") || norm.contains("discontinu") || norm.contains("drop") || norm.contains("axed")
+        }
+    }
+}
+
+enum class MangaDemographicFilter(
+    val label: String,
+    val apiValue: String = ""
+) {
+    ANY("All Audiences"),
+    SHOUNEN("Shounen", "shounen"),
+    SEINEN("Seinen", "seinen"),
+    SHOUJO("Shoujo", "shoujo"),
+    JOSEI("Josei", "josei")
+}
+
+enum class MangaSort(val label: String) {
+    POPULAR("Most Popular"),
+    LATEST("Latest Updates"),
+    RATING("Top Rated"),
+    NEWEST("Newest"),
+    TITLE_AZ("A–Z")
+}
+
+data class MangaDiscoveryPreset(
+    val title: String,
+    val subtitle: String,
+    val filter: MangaSearchFilter
+)
+
+val MANGA_EXACT_YEARS: List<Int> = listOf(2026, 2025, 2024, 2023, 2022, 2021, 2020)
+
+val MANGA_GENRE_OPTIONS: List<String> = listOf(
+    "Action", "Adventure", "Fantasy", "Isekai", "Martial Arts", "Romance",
+    "Comedy", "Drama", "Ecchi", "Harem", "Reverse Harem", "Supernatural",
+    "Psychological", "Mystery", "Horror", "Sci-Fi", "Slice of Life", "Sports",
+    "Historical", "School Life", "Reincarnation", "Time Travel", "Magic",
+    "Monsters", "Demons", "Vampires", "Mecha", "Thriller", "Tragedy", "Gore",
+    "Survival", "Girls' Love", "Boys' Love", "Villainess", "Virtual Reality",
+    "Video Games", "Office Workers", "Post-Apocalyptic", "Cooking", "Music",
+    "Crime", "Medical", "Police", "Military", "Samurai", "Ninja", "Wuxia",
+    "Oneshot", "Doujinshi", "Adaptation", "Full Color", "Long Strip",
+    "Award Winning"
+)
+
+val ADULT_MANGA_GENRES: List<String> = listOf("Hentai", "Adult", "Erotica", "Smut")
+
+fun isExplicitAdultMangaGenre(genre: String): Boolean =
+    ADULT_MANGA_GENRES.any { mangaGenreEquals(it, genre) }
+
+data class MangaSearchFilter(
+    val format: MangaFormatFilter = MangaFormatFilter.ALL,
+    val genres: List<String> = emptyList(),
+    val status: MangaStatusFilter = MangaStatusFilter.ANY,
+    val demographic: MangaDemographicFilter = MangaDemographicFilter.ANY,
+    val minRating: Double? = null,
+    val year: Int? = null,
+    val sort: MangaSort = MangaSort.POPULAR
+) {
+    val activeCount: Int
+        get() = genres.size + listOfNotNull(
+            format.takeIf { it != MangaFormatFilter.ALL },
+            status.takeIf { it != MangaStatusFilter.ANY },
+            demographic.takeIf { it != MangaDemographicFilter.ANY },
+            minRating,
+            year,
+            sort.takeIf { it != MangaSort.POPULAR }
+        ).size
+
+    val isDefault: Boolean get() = activeCount == 0
+
+    val hasActiveChips: Boolean
+        get() = format != MangaFormatFilter.ALL ||
+            genres.isNotEmpty() ||
+            status != MangaStatusFilter.ANY ||
+            demographic != MangaDemographicFilter.ANY ||
+            minRating != null ||
+            year != null
+
+    fun hasGenre(genre: String): Boolean =
+        genres.any { mangaGenreEquals(it, genre) }
+
+    fun toggleGenre(genre: String): MangaSearchFilter {
+        val trimmed = genre.trim()
+        if (trimmed.isEmpty()) return this
+        val next = if (hasGenre(trimmed)) {
+            genres.filterNot { mangaGenreEquals(it, trimmed) }
+        } else {
+            genres + trimmed
+        }
+        return copy(genres = next)
+    }
+}
+
+val MANGA_DISCOVERY_PRESETS: List<MangaDiscoveryPreset> = listOf(
+    MangaDiscoveryPreset(
+        title = "Action Fantasy Manhwa",
+        subtitle = "Manhwa · Action + Fantasy",
+        filter = MangaSearchFilter(
+            format = MangaFormatFilter.MANHWA,
+            genres = listOf("Action", "Fantasy"),
+            sort = MangaSort.POPULAR
+        )
+    ),
+    MangaDiscoveryPreset(
+        title = "Isekai & Reincarnation",
+        subtitle = "Isekai + Fantasy · Top Rated",
+        filter = MangaSearchFilter(
+            genres = listOf("Isekai", "Fantasy"),
+            sort = MangaSort.RATING
+        )
+    ),
+    MangaDiscoveryPreset(
+        title = "Martial Arts Murim",
+        subtitle = "Manhwa · Action + Martial Arts",
+        filter = MangaSearchFilter(
+            format = MangaFormatFilter.MANHWA,
+            genres = listOf("Action", "Martial Arts"),
+            sort = MangaSort.POPULAR
+        )
+    ),
+    MangaDiscoveryPreset(
+        title = "Top Rated Completed",
+        subtitle = "Completed · 8+ · Top Rated",
+        filter = MangaSearchFilter(
+            status = MangaStatusFilter.COMPLETED,
+            minRating = 8.0,
+            sort = MangaSort.RATING
+        )
+    ),
+    MangaDiscoveryPreset(
+        title = "Dark Psychological",
+        subtitle = "Psychological + Mystery",
+        filter = MangaSearchFilter(
+            genres = listOf("Psychological", "Mystery"),
+            sort = MangaSort.RATING
+        )
+    ),
+    MangaDiscoveryPreset(
+        title = "Romance & School Life",
+        subtitle = "Romance + School Life",
+        filter = MangaSearchFilter(
+            genres = listOf("Romance", "School Life"),
+            sort = MangaSort.POPULAR
+        )
+    ),
+    MangaDiscoveryPreset(
+        title = "Popular Shounen Manga",
+        subtitle = "Manga · Shounen · Popular",
+        filter = MangaSearchFilter(
+            format = MangaFormatFilter.MANGA,
+            demographic = MangaDemographicFilter.SHOUNEN,
+            sort = MangaSort.POPULAR
+        )
+    ),
+    MangaDiscoveryPreset(
+        title = "Cozy Slice of Life",
+        subtitle = "Slice of Life + Comedy",
+        filter = MangaSearchFilter(
+            genres = listOf("Slice of Life", "Comedy"),
+            sort = MangaSort.RATING
+        )
+    )
+)
+
+fun normalizeMangaGenreToken(value: String): String =
+    value.trim().lowercase().replace(Regex("[^a-z0-9]+"), "-")
+
+fun mangaGenreEquals(a: String, b: String): Boolean {
+    val na = normalizeMangaGenreToken(a)
+    val nb = normalizeMangaGenreToken(b)
+    if (na == nb) return true
+    if ((na == "sport" && nb == "sports") || (na == "sports" && nb == "sport")) return true
+    if ((na == "sci-fi" && nb == "science-fiction") || (na == "science-fiction" && nb == "sci-fi")) return true
+    if ((na == "magical-girls" && nb == "mahou-shoujo") || (na == "mahou-shoujo" && nb == "magical-girls")) return true
+    if ((na == "girls-love" && nb == "yuri") || (na == "yuri" && nb == "girls-love")) return true
+    if ((na == "boys-love" && nb == "yaoi") || (na == "yaoi" && nb == "boys-love")) return true
+    return false
+}

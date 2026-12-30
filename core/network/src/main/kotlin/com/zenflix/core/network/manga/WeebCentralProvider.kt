@@ -3,10 +3,15 @@ package com.zenflix.core.network.manga
 import com.zenflix.core.model.MangaCard
 import com.zenflix.core.model.MangaChapter
 import com.zenflix.core.model.MangaChapterPages
+import com.zenflix.core.model.MangaDemographicFilter
 import com.zenflix.core.model.MangaDetail
 import com.zenflix.core.model.MangaFormat
+import com.zenflix.core.model.MangaFormatFilter
 import com.zenflix.core.model.MangaPage
 import com.zenflix.core.model.MangaProviderCatalog
+import com.zenflix.core.model.MangaSearchFilter
+import com.zenflix.core.model.MangaSort
+import com.zenflix.core.model.MangaStatusFilter
 import com.zenflix.core.network.di.MangaOkHttp
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
@@ -42,11 +47,45 @@ class WeebCentralProvider @Inject constructor(
     override suspend fun search(query: String, page: Int, allowAdult: Boolean): List<MangaCard> =
         fetchList(text = query, sort = "Best Match", page = page, allowAdult = allowAdult)
 
+    override suspend fun discover(
+        filter: MangaSearchFilter,
+        query: String,
+        page: Int,
+        allowAdult: Boolean,
+        preferredLanguage: String
+    ): List<MangaCard> {
+        val trimmed = query.trim()
+        val sort = when {
+            trimmed.isNotEmpty() && filter.sort == MangaSort.POPULAR -> "Best Match"
+            filter.sort == MangaSort.LATEST -> "Latest Updates"
+            else -> "Popularity"
+        }
+        val extra = buildList {
+            when (filter.format) {
+                MangaFormatFilter.ALL -> Unit
+                MangaFormatFilter.MANGA -> add("included_type" to "Manga")
+                MangaFormatFilter.MANHWA -> add("included_type" to "Manhwa")
+                MangaFormatFilter.MANHUA -> add("included_type" to "Manhua")
+            }
+            if (filter.status != MangaStatusFilter.ANY && filter.status.weebCentralValue.isNotBlank()) {
+                add("included_status" to filter.status.weebCentralValue)
+            }
+            filter.genres.forEach { genre ->
+                add("included_tag" to genre)
+            }
+            if (filter.demographic != MangaDemographicFilter.ANY) {
+                add("included_tag" to filter.demographic.label)
+            }
+        }
+        return fetchList(text = trimmed, sort = sort, page = page, allowAdult = allowAdult, extraParams = extra)
+    }
+
     private suspend fun fetchList(
         text: String,
         sort: String,
         page: Int,
-        allowAdult: Boolean
+        allowAdult: Boolean,
+        extraParams: List<Pair<String, String>> = emptyList()
     ): List<MangaCard> = onIo {
         val url = buildString {
             append(baseUrl)
@@ -57,6 +96,9 @@ class WeebCentralProvider @Inject constructor(
             append("&sort=").append(MangaHttp.enc(sort))
             append("&order=Descending&official=Any")
             if (!allowAdult) append("&adult=False")
+            extraParams.forEach { (k, v) ->
+                append("&").append(k).append("=").append(MangaHttp.enc(v))
+            }
             append("&display_mode=Full+Display")
         }
         val doc = MangaParse.doc(MangaHttp.getText(client, url, browserHeaders, MangaHttp.MOBILE_UA), baseUrl)
