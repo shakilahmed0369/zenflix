@@ -1,0 +1,257 @@
+package com.zenflix.core.model
+
+import kotlinx.serialization.Serializable
+
+@Serializable
+enum class MangaSourceKind {
+    API,
+    SCRAPE
+}
+
+@Serializable
+enum class MangaFormat(val label: String) {
+    MANGA("Manga"),
+    MANHWA("Manhwa"),
+    MANHUA("Manhua"),
+    UNKNOWN("Comic")
+}
+
+@Serializable
+enum class MangaReaderMode(val key: String, val label: String) {
+    AUTO("auto", "Auto"),
+    VERTICAL("vertical", "Webtoon"),
+    PAGED("paged", "Paged");
+
+    companion object {
+        fun fromKey(key: String?): MangaReaderMode =
+            entries.firstOrNull { it.key.equals(key, ignoreCase = true) } ?: AUTO
+    }
+}
+
+@Serializable
+data class MangaProviderDescriptor(
+    val id: String,
+    val label: String,
+    val kind: MangaSourceKind,
+    val language: String = "en",
+    val formats: List<MangaFormat> = listOf(MangaFormat.MANGA, MangaFormat.MANHWA, MangaFormat.MANHUA),
+    val adultOnly: Boolean = false,
+    val supportsSearch: Boolean = true,
+    val supportsPopular: Boolean = true,
+    val supportsLatest: Boolean = true,
+    val defaultPriorityRank: Int = Int.MAX_VALUE
+)
+
+@Serializable
+data class MangaCard(
+    val providerId: String,
+    val sourceId: String,
+    val title: String,
+    val coverUrl: String? = null,
+    val coverHeaders: Map<String, String> = emptyMap(),
+    val author: String? = null,
+    val status: String? = null,
+    val format: MangaFormat = MangaFormat.UNKNOWN,
+    val latestChapter: String? = null,
+    val rating: Double? = null,
+    val year: Int? = null,
+    val tags: List<String> = emptyList()
+) {
+    val key: String get() = "$providerId:$sourceId"
+    val providerLabel: String get() = MangaProviderCatalog.labelOf(providerId)
+}
+
+@Serializable
+data class MangaChapter(
+    val providerId: String,
+    val sourceId: String,
+    val title: String,
+    val number: Double? = null,
+    val numberLabel: String = "",
+    val publishedAt: Long? = null,
+    val pageCount: Int? = null,
+    val scanlationGroup: String? = null
+) {
+    val key: String get() = "$providerId:$sourceId"
+}
+
+@Serializable
+data class MangaPage(
+    val url: String,
+    val headers: Map<String, String> = emptyMap(),
+    val width: Int? = null,
+    val height: Int? = null
+)
+
+@Serializable
+data class MangaChapterPages(
+    val chapter: MangaChapter,
+    val pages: List<MangaPage> = emptyList(),
+    val prevChapterId: String? = null,
+    val nextChapterId: String? = null
+)
+
+@Serializable
+data class MangaDetail(
+    val card: MangaCard,
+    val description: String = "",
+    val author: String? = null,
+    val artist: String? = null,
+    val genres: List<String> = emptyList(),
+    val status: String? = null,
+    val format: MangaFormat = MangaFormat.UNKNOWN,
+    val year: Int? = null,
+    val rating: Double? = null,
+    val chapters: List<MangaChapter> = emptyList(),
+    val related: List<MangaCard> = emptyList()
+)
+
+@Serializable
+data class MangaProgress(
+    val profileId: String,
+    val mangaKey: String,
+    val chapterId: String,
+    val chapterTitle: String,
+    val pageIndex: Int = 0,
+    val scrollOffset: Int = 0,
+    val pageCount: Int = 0,
+    val updatedAt: Long = 0L,
+    val manga: MangaCard
+) {
+    val progressFraction: Float
+        get() = if (pageCount > 0) {
+            ((pageIndex + 1).toFloat() / pageCount.toFloat()).coerceIn(0f, 1f)
+        } else 0f
+}
+
+@Serializable
+data class MangaSavedItem(
+    val profileId: String,
+    val mangaKey: String,
+    val savedAt: Long,
+    val manga: MangaCard
+)
+
+fun MangaReaderMode.resolvedFor(format: MangaFormat): MangaReaderMode = when (this) {
+    MangaReaderMode.AUTO ->
+        if (format == MangaFormat.MANHWA || format == MangaFormat.MANHUA) MangaReaderMode.VERTICAL else MangaReaderMode.PAGED
+    else -> this
+}
+
+/**
+ * Safe hex codec for passing manga/chapter keys through navigation route path arguments.
+ * Provider/source ids may contain `:`, `/` and other characters that are unsafe in paths.
+ */
+object MangaKeyCodec {
+    private const val HEX = "0123456789abcdef"
+
+    fun encode(value: String): String {
+        val bytes = value.toByteArray(Charsets.UTF_8)
+        val out = StringBuilder(bytes.size * 2)
+        for (b in bytes) {
+            val v = b.toInt() and 0xFF
+            out.append(HEX[v ushr 4]).append(HEX[v and 0x0F])
+        }
+        return out.toString()
+    }
+
+    fun decode(encoded: String): String? {
+        val value = encoded.trim()
+        if (value.length % 2 != 0) return null
+        val bytes = ByteArray(value.length / 2)
+        for (i in bytes.indices) {
+            val hi = HEX.indexOf(value[i * 2].lowercaseChar())
+            val lo = HEX.indexOf(value[i * 2 + 1].lowercaseChar())
+            if (hi < 0 || lo < 0) return null
+            bytes[i] = ((hi shl 4) or lo).toByte()
+        }
+        return runCatching { String(bytes, Charsets.UTF_8) }.getOrNull()
+    }
+}
+
+object MangaProviderCatalog {
+
+    const val ADULT_CONTENT_TAG = "Adult"
+
+    val all: List<MangaProviderDescriptor> = listOf(
+        MangaProviderDescriptor(
+            id = "mangadex",
+            label = "MangaDex",
+            kind = MangaSourceKind.API,
+            language = "Multi",
+            formats = listOf(MangaFormat.MANGA, MangaFormat.MANHWA, MangaFormat.MANHUA),
+            defaultPriorityRank = 0
+        ),
+        MangaProviderDescriptor(
+            id = "asurascans",
+            label = "Asura Scans",
+            kind = MangaSourceKind.SCRAPE,
+            language = "en",
+            formats = listOf(MangaFormat.MANHWA, MangaFormat.MANHUA),
+            defaultPriorityRank = 10
+        ),
+        MangaProviderDescriptor(
+            id = "weebcentral",
+            label = "Weeb Central",
+            kind = MangaSourceKind.SCRAPE,
+            language = "en",
+            formats = listOf(MangaFormat.MANGA, MangaFormat.MANHWA, MangaFormat.MANHUA),
+            defaultPriorityRank = 20
+        ),
+        MangaProviderDescriptor(
+            id = "mangapill",
+            label = "MangaPill",
+            kind = MangaSourceKind.SCRAPE,
+            language = "en",
+            formats = listOf(MangaFormat.MANGA),
+            defaultPriorityRank = 30
+        ),
+        MangaProviderDescriptor(
+            id = "mangaread",
+            label = "MangaRead",
+            kind = MangaSourceKind.SCRAPE,
+            language = "en",
+            formats = listOf(MangaFormat.MANHWA, MangaFormat.MANHUA, MangaFormat.MANGA),
+            defaultPriorityRank = 40
+        )
+    )
+
+    private val byId = all.associateBy { it.id.lowercase() }
+
+    fun find(id: String?): MangaProviderDescriptor? =
+        id?.let { byId[it.lowercase()] }
+
+    fun labelOf(id: String): String =
+        find(id)?.label ?: id.replaceFirstChar { it.uppercase() }
+
+    fun selectableProviders(includeAdult: Boolean): List<MangaProviderDescriptor> =
+        all.filter { includeAdult || !it.adultOnly }
+            .sortedWith(compareBy<MangaProviderDescriptor> { it.defaultPriorityRank }.thenBy { it.label })
+
+    fun eligibleProviders(disabledIds: Set<String>, allowAdult: Boolean): List<MangaProviderDescriptor> {
+        val disabled = disabledIds.mapTo(HashSet()) { it.lowercase() }
+        return all.filter { desc ->
+            if (desc.id.lowercase() in disabled) return@filter false
+            if (desc.adultOnly && !allowAdult) return@filter false
+            true
+        }.sortedWith(compareBy<MangaProviderDescriptor> { it.defaultPriorityRank }.thenBy { it.label })
+    }
+
+    fun formatFromRaw(raw: String?): MangaFormat {
+        val value = raw.orEmpty().lowercase()
+        return when {
+            value.contains("manhwa") || value.contains("webtoon") -> MangaFormat.MANHWA
+            value.contains("manhua") -> MangaFormat.MANHUA
+            value.contains("manga") || value.contains("one-shot") || value.contains("one shot") ||
+                value.contains("doujinshi") || value.contains("oel") -> MangaFormat.MANGA
+            else -> MangaFormat.UNKNOWN
+        }
+    }
+
+    fun formatFromOriginalLanguage(language: String?): MangaFormat = when (language?.lowercase()) {
+        "ko" -> MangaFormat.MANHWA
+        "zh" -> MangaFormat.MANHUA
+        "ja" -> MangaFormat.MANGA
+        else -> MangaFormat.UNKNOWN
+    }
+}

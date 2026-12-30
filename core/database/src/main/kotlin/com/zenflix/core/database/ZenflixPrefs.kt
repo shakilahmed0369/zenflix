@@ -14,6 +14,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.zenflix.core.model.AspectMode
 import com.zenflix.core.model.CaptionStylePrefs
 import com.zenflix.core.model.LiteGraphicsMode
+import com.zenflix.core.model.MangaReaderMode
 import com.zenflix.core.model.PlayerSettingsPrefs
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
@@ -54,6 +55,10 @@ class ZenflixPrefs @Inject constructor(
         val ALLOW_ADULT_ANIME_SOURCES = booleanPreferencesKey("allow_adult_anime_sources")
         val KARTOONS_ACCOUNT_TOKEN = stringPreferencesKey("kartoons_account_token")
         val RIFT_FIREBASE_API_KEY = stringPreferencesKey("rift_firebase_api_key")
+        val DISABLED_MANGA_PROVIDERS = stringSetPreferencesKey("disabled_manga_providers")
+        val ALLOW_ADULT_MANGA_SOURCES = booleanPreferencesKey("allow_adult_manga_sources")
+        val MANGA_READER_MODE = stringPreferencesKey("manga_reader_mode")
+        val MANGA_PAGED_RTL = booleanPreferencesKey("manga_paged_rtl")
     }
 
     val lastUpdateCheckMs: Flow<Long> = context.zenflixDataStore.data.map {
@@ -98,7 +103,11 @@ class ZenflixPrefs @Inject constructor(
             preferredAnimeProvider = prefs[Keys.PREFERRED_ANIME_PROVIDER]?.takeIf { it.isNotBlank() },
             allowAdultAnimeSources = prefs[Keys.ALLOW_ADULT_ANIME_SOURCES] ?: false,
             kartoonsAccountToken = prefs[Keys.KARTOONS_ACCOUNT_TOKEN] ?: "",
-            riftFirebaseApiKey = prefs[Keys.RIFT_FIREBASE_API_KEY] ?: ""
+            riftFirebaseApiKey = prefs[Keys.RIFT_FIREBASE_API_KEY] ?: "",
+            disabledMangaProviders = prefs[Keys.DISABLED_MANGA_PROVIDERS] ?: emptySet(),
+            allowAdultMangaSources = prefs[Keys.ALLOW_ADULT_MANGA_SOURCES] ?: false,
+            mangaReaderMode = MangaReaderMode.fromKey(prefs[Keys.MANGA_READER_MODE]),
+            mangaPagedRtl = prefs[Keys.MANGA_PAGED_RTL] ?: false
         )
     }
 
@@ -151,7 +160,11 @@ class ZenflixPrefs @Inject constructor(
                 preferredAnimeProvider = prefs[Keys.PREFERRED_ANIME_PROVIDER]?.takeIf { it.isNotBlank() },
                 allowAdultAnimeSources = prefs[Keys.ALLOW_ADULT_ANIME_SOURCES] ?: false,
                 kartoonsAccountToken = prefs[Keys.KARTOONS_ACCOUNT_TOKEN] ?: "",
-                riftFirebaseApiKey = prefs[Keys.RIFT_FIREBASE_API_KEY] ?: ""
+                riftFirebaseApiKey = prefs[Keys.RIFT_FIREBASE_API_KEY] ?: "",
+                disabledMangaProviders = prefs[Keys.DISABLED_MANGA_PROVIDERS] ?: emptySet(),
+                allowAdultMangaSources = prefs[Keys.ALLOW_ADULT_MANGA_SOURCES] ?: false,
+                mangaReaderMode = MangaReaderMode.fromKey(prefs[Keys.MANGA_READER_MODE]),
+                mangaPagedRtl = prefs[Keys.MANGA_PAGED_RTL] ?: false
             )
             val next = transform(current)
             prefs[Keys.DEFAULT_AUDIO_LANG] = next.defaultAudioLang
@@ -181,6 +194,10 @@ class ZenflixPrefs @Inject constructor(
             prefs[Keys.ALLOW_ADULT_ANIME_SOURCES] = next.allowAdultAnimeSources
             prefs[Keys.KARTOONS_ACCOUNT_TOKEN] = next.kartoonsAccountToken
             prefs[Keys.RIFT_FIREBASE_API_KEY] = next.riftFirebaseApiKey
+            prefs[Keys.DISABLED_MANGA_PROVIDERS] = next.disabledMangaProviders
+            prefs[Keys.ALLOW_ADULT_MANGA_SOURCES] = next.allowAdultMangaSources
+            prefs[Keys.MANGA_READER_MODE] = next.mangaReaderMode.key
+            prefs[Keys.MANGA_PAGED_RTL] = next.mangaPagedRtl
         }
     }
 }

@@ -66,7 +66,7 @@ fun FloatingFrostedNavBar(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(start = 24.dp, end = 24.dp, bottom = 10.dp),
+            .padding(start = 18.dp, end = 18.dp, bottom = 10.dp),
         contentAlignment = Alignment.Center
     ) {
         Row(

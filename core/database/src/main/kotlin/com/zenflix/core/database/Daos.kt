@@ -215,3 +215,39 @@ interface SearchHistoryDao {
     @Query("DELETE FROM search_history WHERE profileId = :profileId")
     suspend fun clearProfile(profileId: String)
 }
+
+@Dao
+interface MangaDao {
+    @Query("SELECT * FROM manga_progress WHERE profileId = :profileId ORDER BY updatedAt DESC LIMIT 30")
+    fun observeProgress(profileId: String): Flow<List<MangaProgressEntity>>
+
+    @Query("SELECT * FROM manga_progress WHERE profileId = :profileId AND mangaKey = :mangaKey LIMIT 1")
+    suspend fun getProgress(profileId: String, mangaKey: String): MangaProgressEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertProgress(entity: MangaProgressEntity)
+
+    @Query("DELETE FROM manga_progress WHERE profileId = :profileId AND mangaKey = :mangaKey")
+    suspend fun deleteProgress(profileId: String, mangaKey: String)
+
+    @Query("DELETE FROM manga_progress WHERE profileId = :profileId")
+    suspend fun clearProgress(profileId: String)
+
+    @Query("SELECT * FROM manga_saved WHERE profileId = :profileId ORDER BY savedAt DESC")
+    fun observeSaved(profileId: String): Flow<List<MangaSavedEntity>>
+
+    @Query("SELECT * FROM manga_saved WHERE profileId = :profileId AND mangaKey = :mangaKey LIMIT 1")
+    fun observeSavedItem(profileId: String, mangaKey: String): Flow<MangaSavedEntity?>
+
+    @Query("SELECT * FROM manga_saved WHERE profileId = :profileId AND mangaKey = :mangaKey LIMIT 1")
+    suspend fun getSavedItem(profileId: String, mangaKey: String): MangaSavedEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSaved(entity: MangaSavedEntity)
+
+    @Query("DELETE FROM manga_saved WHERE profileId = :profileId AND mangaKey = :mangaKey")
+    suspend fun deleteSaved(profileId: String, mangaKey: String)
+
+    @Query("DELETE FROM manga_saved WHERE profileId = :profileId")
+    suspend fun clearSaved(profileId: String)
+}

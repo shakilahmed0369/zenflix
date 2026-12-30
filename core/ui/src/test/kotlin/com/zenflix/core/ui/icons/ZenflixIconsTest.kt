@@ -19,6 +19,8 @@ class ZenflixIconsTest {
             ZenflixIcons.TonightFill,
             ZenflixIcons.Library,
             ZenflixIcons.LibraryFill,
+            ZenflixIcons.Settings,
+            ZenflixIcons.SettingsFill,
             ZenflixIcons.ArrowBack,
             ZenflixIcons.UpdateAvailable,
             ZenflixIcons.Play,
@@ -51,9 +53,13 @@ class ZenflixIconsTest {
             ZenflixIcons.Close,
             ZenflixIcons.Filter,
             ZenflixIcons.Dice,
+            ZenflixIcons.BookOpen,
+            ZenflixIcons.BookOpenFill,
+            ZenflixIcons.CaretLeft,
+            ZenflixIcons.CaretRight,
         )
 
-        assertEquals(42, all.size)
+        assertEquals(48, all.size)
         all.forEach { vector ->
             assertEquals("Viewport width mismatch for ${vector.name}", 256f, vector.viewportWidth)
             assertEquals("Viewport height mismatch for ${vector.name}", 256f, vector.viewportHeight)

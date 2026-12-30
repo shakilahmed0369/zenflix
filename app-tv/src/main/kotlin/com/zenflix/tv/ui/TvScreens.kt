@@ -1634,8 +1634,6 @@ fun TvTonightAndLibraryScreen(
     tonightVm: TonightViewModel,
     libraryVm: LibraryViewModel,
     onOpenTitle: (String) -> Unit,
-    updateState: AppUpdateUiState = AppUpdateUiState(),
-    onCheckUpdates: () -> Unit = {},
     moveDownToContentNonce: Int = 0,
     onMoveUpToTopBar: () -> Unit = {}
 ) {
@@ -1648,9 +1646,25 @@ fun TvTonightAndLibraryScreen(
         onSelectMaxMinutes = tonightVm::setMaxMinutes,
         onRollPicks = tonightVm::rollPicks,
         onSwitchProfile = libraryVm::switchProfile,
+        onOpenTitle = onOpenTitle,
+        moveDownToContentNonce = moveDownToContentNonce,
+        onMoveUpToTopBar = onMoveUpToTopBar
+    )
+}
+
+@Composable
+fun TvSettingsScreen(
+    libraryVm: LibraryViewModel,
+    updateState: AppUpdateUiState = AppUpdateUiState(),
+    onCheckUpdates: () -> Unit = {},
+    moveDownToContentNonce: Int = 0,
+    onMoveUpToTopBar: () -> Unit = {}
+) {
+    val lState by libraryVm.uiState.collectAsStateWithLifecycle()
+    TvSettingsContent(
+        libraryState = lState,
         onSetLiteMode = libraryVm::setLiteMode,
         onUpdateSettings = libraryVm::updateSettings,
-        onOpenTitle = onOpenTitle,
         updateState = updateState,
         onCheckUpdates = onCheckUpdates,
         moveDownToContentNonce = moveDownToContentNonce,
@@ -1667,13 +1681,9 @@ fun TvTonightAndLibraryContent(
     onSelectMaxMinutes: (Int?) -> Unit,
     onRollPicks: () -> Unit,
     onSwitchProfile: (String) -> Unit,
-    onSetLiteMode: (LiteGraphicsMode) -> Unit,
     onOpenTitle: (String) -> Unit,
-    updateState: AppUpdateUiState = AppUpdateUiState(),
-    onCheckUpdates: () -> Unit = {},
     moveDownToContentNonce: Int = 0,
-    onMoveUpToTopBar: () -> Unit = {},
-    onUpdateSettings: ((PlayerSettingsPrefs) -> PlayerSettingsPrefs) -> Unit = {}
+    onMoveUpToTopBar: () -> Unit = {}
 ) {
     val metrics = rememberTvMetrics()
     val topBarClearance = LocalTvTopBarClearance.current
@@ -2029,8 +2039,58 @@ fun TvTonightAndLibraryContent(
                     }
                 }
             }
+        }
+    }
+}
 
-            // Index 3: TV Performance Mode
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun TvSettingsContent(
+    libraryState: LibraryUiState,
+    onSetLiteMode: (LiteGraphicsMode) -> Unit,
+    onUpdateSettings: ((PlayerSettingsPrefs) -> PlayerSettingsPrefs) -> Unit,
+    updateState: AppUpdateUiState = AppUpdateUiState(),
+    onCheckUpdates: () -> Unit = {},
+    moveDownToContentNonce: Int = 0,
+    onMoveUpToTopBar: () -> Unit = {}
+) {
+    val metrics = rememberTvMetrics()
+    val topBarClearance = LocalTvTopBarClearance.current
+    val density = LocalDensity.current
+    val topPaddingPx = with(density) { topBarClearance.toPx() }
+    val bottomPaddingPx = with(density) { 24.dp.toPx() }
+    val listState = rememberLazyListState()
+    val firstChipFocus = remember { FocusRequester() }
+
+    LaunchedEffect(moveDownToContentNonce) {
+        if (moveDownToContentNonce > 0) {
+            if (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0) {
+                listState.animateScrollToItem(0)
+                withFrameNanos {}
+            }
+            runCatching { firstChipFocus.requestFocus() }
+        }
+    }
+
+    val listBringSpec = remember(topPaddingPx, bottomPaddingPx) {
+        tvBringIntoViewSpec(topPaddingPx = topPaddingPx, bottomPaddingPx = bottomPaddingPx)
+    }
+
+    CompositionLocalProvider(LocalBringIntoViewSpec provides listBringSpec) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .fillMaxSize()
+                .background(ZenflixColors.Background),
+            contentPadding = PaddingValues(
+                start = metrics.horizontalPadding,
+                end = metrics.horizontalPadding,
+                top = topBarClearance + 14.dp,
+                bottom = 44.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(20.dp)
+        ) {
+            // TV Performance Mode
             item {
                 Column(
                     modifier = Modifier
@@ -2050,14 +2110,25 @@ fun TvTonightAndLibraryContent(
                     Spacer(Modifier.height(12.dp))
                     CompositionLocalProvider(LocalBringIntoViewSpec provides TvViewportBringIntoViewSpec) {
                         LazyRow(
-                            modifier = Modifier.focusGroup(),
+                            modifier = Modifier
+                                .focusGroup()
+                                .onPreviewKeyEvent { ev ->
+                                    if (ev.nativeKeyEvent.action == KeyEvent.ACTION_DOWN &&
+                                        ev.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_DPAD_UP &&
+                                        listState.firstVisibleItemIndex == 0
+                                    ) {
+                                        onMoveUpToTopBar()
+                                        true
+                                    } else false
+                                },
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            items(LiteGraphicsMode.entries) { mode ->
+                            itemsIndexed(LiteGraphicsMode.entries) { idx, mode ->
                                 TvGlassChip(
                                     label = mode.label,
                                     selected = libraryState.settings.liteGraphicsMode == mode,
-                                    onClick = { onSetLiteMode(mode) }
+                                    onClick = { onSetLiteMode(mode) },
+                                    modifier = if (idx == 0) Modifier.focusRequester(firstChipFocus) else Modifier
                                 )
                             }
                         }
@@ -2065,7 +2136,7 @@ fun TvTonightAndLibraryContent(
                 }
             }
 
-            // Index 4: Anime Sources & Preferences
+            // Anime Sources & Preferences
             item {
                 val includeAdult = libraryState.settings.allowAdultAnimeSources && !libraryState.activeProfile.isKids
                 val providers = remember(includeAdult) { AnimeProviderCatalog.selectableProviders(includeAdult) }

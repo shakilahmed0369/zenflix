@@ -250,7 +250,6 @@ class TvRemoteAndResponsiveTest {
     fun tvTonightAndLibrary_64inch4k_moodChipsAndEmptyLibrary() {
         var pickedMood = ""
         var switchedProfile = ""
-        var pickedLite: LiteGraphicsMode? = null
 
         composeRule.setContent {
             ZenflixTheme {
@@ -269,7 +268,6 @@ class TvRemoteAndResponsiveTest {
                     onSelectMaxMinutes = {},
                     onRollPicks = {},
                     onSwitchProfile = { switchedProfile = it },
-                    onSetLiteMode = { pickedLite = it },
                     onOpenTitle = {}
                 )
             }
@@ -285,10 +283,37 @@ class TvRemoteAndResponsiveTest {
         composeRule.onAllNodes(hasScrollToIndexAction()).onFirst().performScrollToIndex(2)
         composeRule.onNodeWithText("No saved titles yet — open any title and select Add to Library.")
             .assertIsDisplayed()
+        assertEquals(0, composeRule.onAllNodesWithText("TV Performance Mode").fetchSemanticsNodes().size)
+    }
 
-        composeRule.onAllNodes(hasScrollToIndexAction()).onFirst().performScrollToIndex(3)
+    @Test
+    @Config(qualifiers = "w1280dp-h720dp-land-xhdpi")
+    fun tvSettings_64inch4k_switchesLiteModeAndPreferences() {
+        var pickedLite: LiteGraphicsMode? = null
+        var dubToggled = false
+
+        composeRule.setContent {
+            ZenflixTheme {
+                TvSettingsContent(
+                    libraryState = LibraryUiState(
+                        activeProfile = UserProfile("main", "Me", 38),
+                        settings = PlayerSettingsPrefs(liteGraphicsMode = LiteGraphicsMode.AUTO)
+                    ),
+                    onSetLiteMode = { pickedLite = it },
+                    onUpdateSettings = { transform ->
+                        val updated = transform(PlayerSettingsPrefs())
+                        if (updated.preferDubForAnime) dubToggled = true
+                    }
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
         composeRule.onNodeWithText("Lite (Fast)").assertIsDisplayed().pressRemoteSelect()
         assertEquals(LiteGraphicsMode.LITE, pickedLite)
+
+        composeRule.onNodeWithText("Prefer Dub: OFF").assertIsDisplayed().pressRemoteSelect()
+        assertTrue(dubToggled)
     }
 
     @Test
@@ -449,7 +474,8 @@ class TvRemoteAndResponsiveTest {
             TvNavTab("tv_home", "Home", ZenflixIcons.Home, ZenflixIcons.HomeFill),
             TvNavTab("tv_browse", "Browse", ZenflixIcons.Browse, ZenflixIcons.BrowseFill),
             TvNavTab("tv_search", "Search", ZenflixIcons.Search, ZenflixIcons.SearchFill),
-            TvNavTab("tv_library", "Library & Tonight", ZenflixIcons.Library, ZenflixIcons.LibraryFill)
+            TvNavTab("tv_library", "Library & Tonight", ZenflixIcons.Library, ZenflixIcons.LibraryFill),
+            TvNavTab("tv_settings", "Settings", ZenflixIcons.Settings, ZenflixIcons.SettingsFill)
         )
 
         composeRule.setContent {
@@ -480,6 +506,9 @@ class TvRemoteAndResponsiveTest {
         composeRule.onNodeWithText("Home").assertIsDisplayed()
         composeRule.onNodeWithText("Browse").assertIsDisplayed().pressRemoteSelect()
         assertEquals("tv_browse", selectedTab)
+
+        composeRule.onNodeWithText("Settings").assertIsDisplayed().pressRemoteSelect()
+        assertEquals("tv_settings", selectedTab)
 
         composeRule.onNodeWithText("Me").assertIsDisplayed().pressRemoteSelect()
         assertTrue(openedProfiles)

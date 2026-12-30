@@ -93,36 +93,12 @@ fun MobileLibraryScreen(
     onOpenTitle: (String) -> Unit,
     onPlayOffline: (String) -> Unit,
     updateState: AppUpdateUiState = AppUpdateUiState(),
-    onCheckUpdates: () -> Unit = {},
     onOpenUpdate: () -> Unit = {}
 ) {
     val state by vm.uiState.collectAsStateWithLifecycle()
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     var selectedTab by remember { mutableIntStateOf(0) }
     var selectedFolder by remember { mutableStateOf<LibraryFolder?>(null) }
     var showCreateListDialog by remember { mutableStateOf(false) }
-    var showProfileDialog by remember { mutableStateOf(false) }
-    var showAnimeProvidersDialog by remember { mutableStateOf(false) }
-    var showAnimeTokensDialog by remember { mutableStateOf(false) }
-    var pinPromptProfile by remember { mutableStateOf<UserProfile?>(null) }
-
-    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        uri ?: return@rememberLauncherForActivityResult
-        runCatching {
-            context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-        }.getOrNull()?.let { vm.importBackupJson(it) }
-    }
-
-    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        uri ?: return@rememberLauncherForActivityResult
-        scope.launch {
-            val payload = vm.exportBackupJson()
-            runCatching {
-                context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(payload) }
-            }
-        }
-    }
 
     val bottomClearance = LocalBottomOverlayPadding.current
 
@@ -131,62 +107,16 @@ fun MobileLibraryScreen(
             .fillMaxSize()
             .background(ZenflixColors.Background)
     ) {
-        // Header with Active Profile switcher
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text("Library & Local Data", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                if (updateState.latestInfo != null) {
-                    IconButton(onClick = onOpenUpdate) {
-                        BadgedBox(
-                            badge = {
-                                Badge(containerColor = ZenflixColors.Primary)
-                            }
-                        ) {
-                            Icon(
-                                imageVector = ZenflixIcons.UpdateAvailable,
-                                contentDescription = "Update ${updateState.latestInfo?.versionTag} available",
-                                tint = ZenflixColors.Secondary
-                            )
-                        }
-                    }
-                }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .zenflixGlass(
-                            shape = CircleShape,
-                            alpha = 0.80f,
-                            baseColor = ZenflixColors.SurfaceElevated
-                        )
-                        .clickable { showProfileDialog = true }
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(22.dp)
-                            .clip(CircleShape)
-                            .background(profileAvatarColor(state.activeProfile)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(state.activeProfile.name.take(1).uppercase(), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    }
-                    Spacer(Modifier.width(6.dp))
-                    Text(state.activeProfile.name, color = Color.White, fontSize = 12.sp)
-                }
-            }
-        }
+        MobileAccountTopHeader(
+            title = "Library & Local Data",
+            state = state,
+            updateState = updateState,
+            vm = vm,
+            onOpenUpdate = onOpenUpdate
+        )
 
         ZenflixSegmentedTabs(
-            tabs = listOf("Saved", "Lists", "History", "Downloads", "Settings"),
+            tabs = listOf("Saved", "Lists", "History", "Downloads"),
             selectedIndex = selectedTab,
             onSelect = { selectedTab = it },
             scrollable = true,
@@ -357,130 +287,6 @@ fun MobileLibraryScreen(
                     }
                 }
             }
-
-            4 -> {
-                // Settings & Local Backup
-                LazyColumn(
-                    contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = bottomClearance + 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    item {
-                        Text("Performance & Compatibility", color = ZenflixColors.Secondary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                        Spacer(Modifier.height(8.dp))
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(LiteGraphicsMode.entries) { mode ->
-                                ZenflixFilterPill(
-                                    label = mode.label,
-                                    selected = state.settings.liteGraphicsMode == mode,
-                                    onClick = { vm.setLiteMode(mode) }
-                                )
-                            }
-                        }
-                    }
-                    item {
-                        SettingSwitchRow("Prefer Dub for Anime", state.settings.preferDubForAnime) { checked ->
-                            vm.updateSettings { it.copy(preferDubForAnime = checked) }
-                        }
-                        if (!state.activeProfile.isKids) {
-                            SettingSwitchRow("Allow Adult Anime Sources", state.settings.allowAdultAnimeSources) { checked ->
-                                vm.updateSettings { it.copy(allowAdultAnimeSources = checked) }
-                            }
-                        }
-                        SettingSwitchRow("Auto-Skip Intro", state.settings.autoSkipIntro) { checked ->
-                            vm.updateSettings { it.copy(autoSkipIntro = checked) }
-                        }
-                        SettingSwitchRow("Auto-Skip Credits", state.settings.autoSkipCredits) { checked ->
-                            vm.updateSettings { it.copy(autoSkipCredits = checked) }
-                        }
-                        SettingSwitchRow("Auto-Play Next Episode", state.settings.autoPlayNext) { checked ->
-                            vm.updateSettings { it.copy(autoPlayNext = checked) }
-                        }
-                    }
-                    item {
-                        val selectable = remember(state.settings.allowAdultAnimeSources, state.activeProfile.isKids) {
-                            AnimeProviderCatalog.selectableProviders(
-                                includeAdult = state.settings.allowAdultAnimeSources && !state.activeProfile.isKids
-                            )
-                        }
-                        val enabledCount = selectable.count { it.id !in state.settings.disabledAnimeProviders }
-                        Text("Anime Sources & Providers ($enabledCount/${selectable.size} active)", color = ZenflixColors.Secondary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                        Spacer(Modifier.height(6.dp))
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            item {
-                                ZenflixFilterPill(
-                                    label = "Auto Best",
-                                    selected = state.settings.preferredAnimeProvider == null,
-                                    onClick = { vm.updateSettings { it.copy(preferredAnimeProvider = null) } }
-                                )
-                            }
-                            items(selectable.take(10), key = { it.id }) { desc ->
-                                ZenflixFilterPill(
-                                    label = desc.label,
-                                    selected = state.settings.preferredAnimeProvider == desc.id,
-                                    onClick = {
-                                        vm.updateSettings {
-                                            it.copy(preferredAnimeProvider = if (it.preferredAnimeProvider == desc.id) null else desc.id)
-                                        }
-                                    }
-                                )
-                            }
-                        }
-                        Spacer(Modifier.height(8.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            OutlinedButton(onClick = { showAnimeProvidersDialog = true }, modifier = Modifier.weight(1f)) {
-                                Text("Manage All Providers", color = Color.White, fontSize = 12.sp)
-                            }
-                            OutlinedButton(onClick = { showAnimeTokensDialog = true }, modifier = Modifier.weight(1f)) {
-                                Text("Kartoons / Rift Keys", color = Color.White, fontSize = 12.sp)
-                            }
-                        }
-                    }
-                    item {
-                        Text("Local Data Backup (No Login Needed)", color = ZenflixColors.Secondary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                        Spacer(Modifier.height(6.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Button(onClick = { exportLauncher.launch("zenflix-backup.json") }, modifier = Modifier.weight(1f)) {
-                                Text("Export JSON")
-                            }
-                            OutlinedButton(onClick = { importLauncher.launch(arrayOf("application/json")) }, modifier = Modifier.weight(1f)) {
-                                Text("Import JSON", color = Color.White)
-                            }
-                        }
-                    }
-                    item {
-                        Text("App Version & Updates", color = ZenflixColors.Secondary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                        Spacer(Modifier.height(6.dp))
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .zenflixGlass(
-                                    shape = RoundedCornerShape(12.dp),
-                                    alpha = 0.84f,
-                                    borderAlphaTop = 0.16f,
-                                    borderAlphaBottom = 0.04f,
-                                    borderWidthDp = 0.75f
-                                )
-                                .padding(12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text("Zenflix v${updateState.currentVersion}", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                                updateState.statusText?.let { status ->
-                                    Text(status, color = ZenflixColors.OnSurfaceMuted, fontSize = 12.sp)
-                                }
-                            }
-                            OutlinedButton(
-                                onClick = onCheckUpdates,
-                                enabled = !updateState.isChecking
-                            ) {
-                                Text(if (updateState.isChecking) "Checking..." else "Check for Updates", color = Color.White, fontSize = 12.sp)
-                            }
-                        }
-                    }
-                }
-            }
         }
     }
 
@@ -495,6 +301,178 @@ fun MobileLibraryScreen(
             },
             dismissButton = { TextButton(onClick = { showCreateListDialog = false }) { Text("Cancel") } }
         )
+    }
+}
+
+/**
+ * Dedicated Settings destination separated from Library & Local Data and reachable directly
+ * from the bottom navigation bar.
+ */
+@Composable
+fun MobileSettingsScreen(
+    vm: LibraryViewModel,
+    updateState: AppUpdateUiState = AppUpdateUiState(),
+    onCheckUpdates: () -> Unit = {},
+    onOpenUpdate: () -> Unit = {}
+) {
+    val state by vm.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var showAnimeProvidersDialog by remember { mutableStateOf(false) }
+    var showAnimeTokensDialog by remember { mutableStateOf(false) }
+
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri ?: return@rememberLauncherForActivityResult
+        runCatching {
+            context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+        }.getOrNull()?.let { vm.importBackupJson(it) }
+    }
+
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        uri ?: return@rememberLauncherForActivityResult
+        scope.launch {
+            val payload = vm.exportBackupJson()
+            runCatching {
+                context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(payload) }
+            }
+        }
+    }
+
+    val bottomClearance = LocalBottomOverlayPadding.current
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(ZenflixColors.Background)
+    ) {
+        MobileAccountTopHeader(
+            title = "Settings",
+            state = state,
+            updateState = updateState,
+            vm = vm,
+            onOpenUpdate = onOpenUpdate
+        )
+
+        LazyColumn(
+            contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = bottomClearance + 20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            item {
+                Text("Performance & Compatibility", color = ZenflixColors.Secondary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                Spacer(Modifier.height(8.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(LiteGraphicsMode.entries) { mode ->
+                        ZenflixFilterPill(
+                            label = mode.label,
+                            selected = state.settings.liteGraphicsMode == mode,
+                            onClick = { vm.setLiteMode(mode) }
+                        )
+                    }
+                }
+            }
+            item {
+                SettingSwitchRow("Prefer Dub for Anime", state.settings.preferDubForAnime) { checked ->
+                    vm.updateSettings { it.copy(preferDubForAnime = checked) }
+                }
+                if (!state.activeProfile.isKids) {
+                    SettingSwitchRow("Allow Adult Anime Sources", state.settings.allowAdultAnimeSources) { checked ->
+                        vm.updateSettings { it.copy(allowAdultAnimeSources = checked) }
+                    }
+                }
+                SettingSwitchRow("Auto-Skip Intro", state.settings.autoSkipIntro) { checked ->
+                    vm.updateSettings { it.copy(autoSkipIntro = checked) }
+                }
+                SettingSwitchRow("Auto-Skip Credits", state.settings.autoSkipCredits) { checked ->
+                    vm.updateSettings { it.copy(autoSkipCredits = checked) }
+                }
+                SettingSwitchRow("Auto-Play Next Episode", state.settings.autoPlayNext) { checked ->
+                    vm.updateSettings { it.copy(autoPlayNext = checked) }
+                }
+            }
+            item {
+                val selectable = remember(state.settings.allowAdultAnimeSources, state.activeProfile.isKids) {
+                    AnimeProviderCatalog.selectableProviders(
+                        includeAdult = state.settings.allowAdultAnimeSources && !state.activeProfile.isKids
+                    )
+                }
+                val enabledCount = selectable.count { it.id !in state.settings.disabledAnimeProviders }
+                Text("Anime Sources & Providers ($enabledCount/${selectable.size} active)", color = ZenflixColors.Secondary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                Spacer(Modifier.height(6.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item {
+                        ZenflixFilterPill(
+                            label = "Auto Best",
+                            selected = state.settings.preferredAnimeProvider == null,
+                            onClick = { vm.updateSettings { it.copy(preferredAnimeProvider = null) } }
+                        )
+                    }
+                    items(selectable.take(10), key = { it.id }) { desc ->
+                        ZenflixFilterPill(
+                            label = desc.label,
+                            selected = state.settings.preferredAnimeProvider == desc.id,
+                            onClick = {
+                                vm.updateSettings {
+                                    it.copy(preferredAnimeProvider = if (it.preferredAnimeProvider == desc.id) null else desc.id)
+                                }
+                            }
+                        )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedButton(onClick = { showAnimeProvidersDialog = true }, modifier = Modifier.weight(1f)) {
+                        Text("Manage All Providers", color = Color.White, fontSize = 12.sp)
+                    }
+                    OutlinedButton(onClick = { showAnimeTokensDialog = true }, modifier = Modifier.weight(1f)) {
+                        Text("Kartoons / Rift Keys", color = Color.White, fontSize = 12.sp)
+                    }
+                }
+            }
+            item {
+                Text("Local Data Backup (No Login Needed)", color = ZenflixColors.Secondary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(onClick = { exportLauncher.launch("zenflix-backup.json") }, modifier = Modifier.weight(1f)) {
+                        Text("Export JSON")
+                    }
+                    OutlinedButton(onClick = { importLauncher.launch(arrayOf("application/json")) }, modifier = Modifier.weight(1f)) {
+                        Text("Import JSON", color = Color.White)
+                    }
+                }
+            }
+            item {
+                Text("App Version & Updates", color = ZenflixColors.Secondary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .zenflixGlass(
+                            shape = RoundedCornerShape(12.dp),
+                            alpha = 0.84f,
+                            borderAlphaTop = 0.16f,
+                            borderAlphaBottom = 0.04f,
+                            borderWidthDp = 0.75f
+                        )
+                        .padding(12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Zenflix v${updateState.currentVersion}", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                        updateState.statusText?.let { status ->
+                            Text(status, color = ZenflixColors.OnSurfaceMuted, fontSize = 12.sp)
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = onCheckUpdates,
+                        enabled = !updateState.isChecking
+                    ) {
+                        Text(if (updateState.isChecking) "Checking..." else "Check for Updates", color = Color.White, fontSize = 12.sp)
+                    }
+                }
+            }
+        }
     }
 
     if (showAnimeProvidersDialog) {
@@ -598,6 +576,72 @@ fun MobileLibraryScreen(
                 TextButton(onClick = { showAnimeTokensDialog = false }) { Text("Cancel") }
             }
         )
+    }
+}
+
+@Composable
+private fun MobileAccountTopHeader(
+    title: String,
+    state: com.zenflix.core.ui.vm.LibraryUiState,
+    updateState: AppUpdateUiState,
+    vm: LibraryViewModel,
+    onOpenUpdate: () -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    var showProfileDialog by remember { mutableStateOf(false) }
+    var pinPromptProfile by remember { mutableStateOf<UserProfile?>(null) }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(title, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            if (updateState.latestInfo != null) {
+                IconButton(onClick = onOpenUpdate) {
+                    BadgedBox(
+                        badge = {
+                            Badge(containerColor = ZenflixColors.Primary)
+                        }
+                    ) {
+                        Icon(
+                            imageVector = ZenflixIcons.UpdateAvailable,
+                            contentDescription = "Update ${updateState.latestInfo?.versionTag} available",
+                            tint = ZenflixColors.Secondary
+                        )
+                    }
+                }
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .zenflixGlass(
+                        shape = CircleShape,
+                        alpha = 0.80f,
+                        baseColor = ZenflixColors.SurfaceElevated
+                    )
+                    .clickable { showProfileDialog = true }
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .background(profileAvatarColor(state.activeProfile)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(state.activeProfile.name.take(1).uppercase(), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
+                Spacer(Modifier.width(6.dp))
+                Text(state.activeProfile.name, color = Color.White, fontSize = 12.sp)
+            }
+        }
     }
 
     if (showProfileDialog) {

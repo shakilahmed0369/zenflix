@@ -3,6 +3,7 @@ package com.zenflix.core.data
 import com.zenflix.core.database.BookmarkDao
 import com.zenflix.core.database.CustomListDao
 import com.zenflix.core.database.LibraryDao
+import com.zenflix.core.database.MangaDao
 import com.zenflix.core.database.ProfileDao
 import com.zenflix.core.database.ProfileEntity
 import com.zenflix.core.database.RatingReviewDao
@@ -30,6 +31,7 @@ class ProfileRepository @Inject constructor(
     private val showPrefDao: ShowPrefDao,
     private val bookmarkDao: BookmarkDao,
     private val searchHistoryDao: SearchHistoryDao,
+    private val mangaDao: MangaDao,
     private val prefs: ZenflixPrefs
 ) {
     companion object {
@@ -140,6 +142,8 @@ class ProfileRepository @Inject constructor(
         showPrefDao.clearProfile(profileId)
         bookmarkDao.clearProfile(profileId)
         searchHistoryDao.clearProfile(profileId)
+        mangaDao.clearProgress(profileId)
+        mangaDao.clearSaved(profileId)
 
         val activeId = prefs.activeProfileId.first()
         if (activeId == profileId) {

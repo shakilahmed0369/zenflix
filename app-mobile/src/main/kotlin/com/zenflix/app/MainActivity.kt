@@ -45,11 +45,16 @@ import com.zenflix.app.ui.MobileDetailScreen
 import com.zenflix.app.ui.MobileDiscoverHubScreen
 import com.zenflix.app.ui.MobileHomeScreen
 import com.zenflix.app.ui.MobileLibraryScreen
+import com.zenflix.app.ui.MobileMangaDetailScreen
+import com.zenflix.app.ui.MobileMangaHomeScreen
+import com.zenflix.app.ui.MobileMangaReaderScreen
 import com.zenflix.app.ui.MobilePlayerScreen
 import com.zenflix.app.ui.MobileSearchScreen
+import com.zenflix.app.ui.MobileSettingsScreen
 import com.zenflix.core.database.DeviceProfiler
 import com.zenflix.core.database.ZenflixPrefs
 import com.zenflix.core.model.AppFlavor
+import com.zenflix.core.model.MangaKeyCodec
 import com.zenflix.core.ui.components.MobileAppUpdateDialog
 import com.zenflix.core.ui.components.ObserveResumeForUpdateInstaller
 import com.zenflix.core.ui.icons.ZenflixIcons
@@ -62,6 +67,9 @@ import com.zenflix.core.ui.vm.DetailViewModel
 import com.zenflix.core.ui.vm.FranchisesViewModel
 import com.zenflix.core.ui.vm.HomeViewModel
 import com.zenflix.core.ui.vm.LibraryViewModel
+import com.zenflix.core.ui.vm.MangaBrowseViewModel
+import com.zenflix.core.ui.vm.MangaDetailViewModel
+import com.zenflix.core.ui.vm.MangaReaderViewModel
 import com.zenflix.core.ui.vm.PlayerViewModel
 import com.zenflix.core.ui.vm.ScheduleViewModel
 import com.zenflix.core.ui.vm.SearchViewModel
@@ -108,9 +116,11 @@ class MainActivity : ComponentActivity() {
                 val tabs = listOf(
                     FloatingNavTab("home", "Home", ZenflixIcons.Home, ZenflixIcons.HomeFill),
                     FloatingNavTab("browse", "Browse", ZenflixIcons.Browse, ZenflixIcons.BrowseFill),
+                    FloatingNavTab("read", "Read", ZenflixIcons.BookOpen, ZenflixIcons.BookOpenFill),
                     FloatingNavTab("search", "Search", ZenflixIcons.Search, ZenflixIcons.SearchFill),
                     FloatingNavTab("discover", "Tonight+", ZenflixIcons.Tonight, ZenflixIcons.TonightFill),
-                    FloatingNavTab("library", "Library", ZenflixIcons.Library, ZenflixIcons.LibraryFill)
+                    FloatingNavTab("library", "Library", ZenflixIcons.Library, ZenflixIcons.LibraryFill),
+                    FloatingNavTab("settings", "Settings", ZenflixIcons.Settings, ZenflixIcons.SettingsFill)
                 )
                 val showBottomBar = currentRoute == null || currentRoute == "main"
                 var selectedTab by rememberSaveable { mutableStateOf("home") }
@@ -157,6 +167,7 @@ class MainActivity : ComponentActivity() {
                             val homeVm: HomeViewModel = hiltViewModel()
                             val browseVm: BrowseViewModel = hiltViewModel()
                             val searchVm: SearchViewModel = hiltViewModel()
+                            val mangaVm: MangaBrowseViewModel = hiltViewModel()
                             val scheduleVm: ScheduleViewModel = hiltViewModel()
                             val tonightVm: TonightViewModel = hiltViewModel()
                             val franchisesVm: FranchisesViewModel = hiltViewModel()
@@ -188,6 +199,18 @@ class MainActivity : ComponentActivity() {
                                         vm = browseVm,
                                         onOpenTitle = { id -> navController.navigate("detail/$id") }
                                     )
+                                    "read" -> MobileMangaHomeScreen(
+                                        vm = mangaVm,
+                                        onOpenManga = { card ->
+                                            navController.navigate("manga/${MangaKeyCodec.encode(card.key)}")
+                                        },
+                                        onOpenReader = { progress ->
+                                            navController.navigate(
+                                                "manga/read/${MangaKeyCodec.encode(progress.mangaKey)}/" +
+                                                    MangaKeyCodec.encode(progress.chapterId)
+                                            )
+                                        }
+                                    )
                                     "search" -> MobileSearchScreen(
                                         vm = searchVm,
                                         onOpenTitle = { id -> navController.navigate("detail/$id") }
@@ -202,6 +225,11 @@ class MainActivity : ComponentActivity() {
                                         vm = libraryVm,
                                         onOpenTitle = { id -> navController.navigate("detail/$id") },
                                         onPlayOffline = { id -> navController.navigate("player/$id/0/0") },
+                                        updateState = updateState,
+                                        onOpenUpdate = updateVm::openAvailableUpdateDialog
+                                    )
+                                    "settings" -> MobileSettingsScreen(
+                                        vm = libraryVm,
                                         updateState = updateState,
                                         onCheckUpdates = {
                                             updateVm.checkForUpdatesManual(
@@ -254,6 +282,37 @@ class MainActivity : ComponentActivity() {
                                     selectTab("discover")
                                     navController.popBackStack("main", inclusive = false)
                                 }
+                            )
+                        }
+
+                        composable(
+                            route = "manga/{mangaKey}",
+                            arguments = listOf(navArgument("mangaKey") { type = NavType.StringType })
+                        ) { entry ->
+                            val vm: MangaDetailViewModel = hiltViewModel()
+                            val keyArg = entry.arguments?.getString("mangaKey").orEmpty()
+                            MobileMangaDetailScreen(
+                                vm = vm,
+                                onBack = { navController.popBackStack() },
+                                onReadChapter = { chapterSourceId ->
+                                    navController.navigate(
+                                        "manga/read/$keyArg/${MangaKeyCodec.encode(chapterSourceId)}"
+                                    )
+                                }
+                            )
+                        }
+
+                        composable(
+                            route = "manga/read/{mangaKey}/{chapterKey}",
+                            arguments = listOf(
+                                navArgument("mangaKey") { type = NavType.StringType },
+                                navArgument("chapterKey") { type = NavType.StringType }
+                            )
+                        ) {
+                            val vm: MangaReaderViewModel = hiltViewModel()
+                            MobileMangaReaderScreen(
+                                vm = vm,
+                                onBack = { navController.popBackStack() }
                             )
                         }
 

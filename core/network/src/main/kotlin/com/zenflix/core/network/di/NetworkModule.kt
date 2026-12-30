@@ -23,6 +23,10 @@ import javax.inject.Singleton
 @Retention(AnnotationRetention.BINARY)
 annotation class AnimeOkHttp
 
+@Qualifier
+@Retention(AnnotationRetention.BINARY)
+annotation class MangaOkHttp
+
 @Module
 @InstallIn(SingletonComponent::class)
 object NetworkModule {
@@ -60,8 +64,10 @@ object NetworkModule {
 
             val builder = original.newBuilder()
                 .url(rewrittenUrl)
-                .header("User-Agent", ZenflixHttpConfig.USER_AGENT)
                 .header("Accept-Language", "en-US,en;q=0.9")
+            if (original.header("User-Agent") == null) {
+                builder.header("User-Agent", ZenflixHttpConfig.USER_AGENT)
+            }
 
             if (activeSession != null) {
                 activeSession.extraHeaders.forEach { (name, value) ->
@@ -114,6 +120,22 @@ object NetworkModule {
             .readTimeout(15, TimeUnit.SECONDS)
             .writeTimeout(15, TimeUnit.SECONDS)
             .callTimeout(20, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(true)
+            .build()
+    }
+
+    @Provides
+    @Singleton
+    @MangaOkHttp
+    fun provideMangaOkHttpClient(@ApplicationContext context: Context): OkHttpClient {
+        val cacheDir = File(context.cacheDir, "manga_http_cache")
+        val cache = Cache(cacheDir, 16L * 1024L * 1024L)
+        return OkHttpClient.Builder()
+            .cache(cache)
+            .connectTimeout(12, TimeUnit.SECONDS)
+            .readTimeout(20, TimeUnit.SECONDS)
+            .writeTimeout(15, TimeUnit.SECONDS)
+            .callTimeout(25, TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)
             .build()
     }

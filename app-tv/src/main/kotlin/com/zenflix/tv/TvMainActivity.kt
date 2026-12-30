@@ -53,6 +53,7 @@ import com.zenflix.tv.ui.TvHomeScreen
 import com.zenflix.tv.ui.TvNavTab
 import com.zenflix.tv.ui.TvPlayerScreen
 import com.zenflix.tv.ui.TvSearchScreen
+import com.zenflix.tv.ui.TvSettingsScreen
 import com.zenflix.tv.ui.TvTonightAndLibraryScreen
 import com.zenflix.tv.ui.rememberTvMetrics
 import dagger.hilt.android.AndroidEntryPoint
@@ -106,7 +107,8 @@ class TvMainActivity : ComponentActivity() {
                         TvNavTab("tv_home", "Home", ZenflixIcons.Home, ZenflixIcons.HomeFill),
                         TvNavTab("tv_browse", "Browse", ZenflixIcons.Browse, ZenflixIcons.BrowseFill),
                         TvNavTab("tv_search", "Search", ZenflixIcons.Search, ZenflixIcons.SearchFill),
-                        TvNavTab("tv_library", "Library & Tonight", ZenflixIcons.Library, ZenflixIcons.LibraryFill)
+                        TvNavTab("tv_library", "Library & Tonight", ZenflixIcons.Library, ZenflixIcons.LibraryFill),
+                        TvNavTab("tv_settings", "Settings", ZenflixIcons.Settings, ZenflixIcons.SettingsFill)
                     )
                 }
                 val tabFocusRequesters = remember(topTabs.size) { List(topTabs.size) { FocusRequester() } }
@@ -163,6 +165,11 @@ class TvMainActivity : ComponentActivity() {
                                                 tonightVm = tonightVm,
                                                 libraryVm = libraryVm,
                                                 onOpenTitle = { id -> navController.navigate("tv_detail/$id") },
+                                                moveDownToContentNonce = tabDownNonces["tv_library"] ?: 0,
+                                                onMoveUpToTopBar = requestTopBarFocus
+                                            )
+                                            "tv_settings" -> TvSettingsScreen(
+                                                libraryVm = libraryVm,
                                                 updateState = updateState,
                                                 onCheckUpdates = {
                                                     updateVm.checkForUpdatesManual(
@@ -170,7 +177,7 @@ class TvMainActivity : ComponentActivity() {
                                                         flavor = AppFlavor.TV
                                                     )
                                                 },
-                                                moveDownToContentNonce = tabDownNonces["tv_library"] ?: 0,
+                                                moveDownToContentNonce = tabDownNonces["tv_settings"] ?: 0,
                                                 onMoveUpToTopBar = requestTopBarFocus
                                             )
                                         }

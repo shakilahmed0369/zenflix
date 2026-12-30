@@ -158,6 +158,7 @@ fun PosterCard(
             text = card.title,
             color = ZenflixColors.OnSurface,
             fontSize = 12.sp,
+            lineHeight = 16.sp,
             fontWeight = FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -175,14 +176,14 @@ fun PosterCard(
                 }
             }
         }
-        if (metaText.isNotBlank()) {
-            Text(
-                text = metaText,
-                color = ZenflixColors.OnSurfaceMuted,
-                fontSize = 11.sp,
-                maxLines = 1
-            )
-        }
+        Text(
+            text = metaText.ifBlank { " " },
+            color = ZenflixColors.OnSurfaceMuted,
+            fontSize = 11.sp,
+            lineHeight = 14.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -449,6 +450,8 @@ fun BadgePill(
             color = textColor,
             fontSize = 10.sp,
             fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.5.dp)
         )
     }

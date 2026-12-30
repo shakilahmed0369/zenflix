@@ -119,7 +119,11 @@ data class PlayerSettingsPrefs(
     val preferredAnimeProvider: String? = null,
     val allowAdultAnimeSources: Boolean = false,
     val kartoonsAccountToken: String = "",
-    val riftFirebaseApiKey: String = ""
+    val riftFirebaseApiKey: String = "",
+    val disabledMangaProviders: Set<String> = emptySet(),
+    val allowAdultMangaSources: Boolean = false,
+    val mangaReaderMode: MangaReaderMode = MangaReaderMode.AUTO,
+    val mangaPagedRtl: Boolean = false
 )
 
 @Serializable

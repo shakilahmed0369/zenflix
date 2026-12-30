@@ -53,7 +53,8 @@ class FloatingNavAndGlassTest {
         FloatingNavTab("browse", "Browse", ZenflixIcons.Browse, ZenflixIcons.BrowseFill),
         FloatingNavTab("search", "Search", ZenflixIcons.Search, ZenflixIcons.SearchFill),
         FloatingNavTab("discover", "Tonight+", ZenflixIcons.Tonight, ZenflixIcons.TonightFill),
-        FloatingNavTab("library", "Library", ZenflixIcons.Library, ZenflixIcons.LibraryFill)
+        FloatingNavTab("library", "Library", ZenflixIcons.Library, ZenflixIcons.LibraryFill),
+        FloatingNavTab("settings", "Settings", ZenflixIcons.Settings, ZenflixIcons.SettingsFill)
     )
 
     @Test
@@ -88,6 +89,9 @@ class FloatingNavAndGlassTest {
 
         composeRule.onNodeWithContentDescription("Library").performClick()
         assertEquals("library", selectedRoute)
+
+        composeRule.onNodeWithContentDescription("Settings").performClick()
+        assertEquals("settings", selectedRoute)
     }
 
     @Test

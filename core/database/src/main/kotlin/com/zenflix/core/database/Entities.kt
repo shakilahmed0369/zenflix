@@ -144,3 +144,30 @@ data class SearchHistoryEntity(
     val query: String,
     val searchedAt: Long
 )
+
+@Entity(
+    tableName = "manga_progress",
+    primaryKeys = ["profileId", "mangaKey"]
+)
+data class MangaProgressEntity(
+    val profileId: String,
+    val mangaKey: String,
+    val chapterId: String,
+    val chapterTitle: String,
+    val pageIndex: Int,
+    val scrollOffset: Int,
+    val pageCount: Int,
+    val updatedAt: Long,
+    val mangaSnapshotJson: String
+)
+
+@Entity(
+    tableName = "manga_saved",
+    primaryKeys = ["profileId", "mangaKey"]
+)
+data class MangaSavedEntity(
+    val profileId: String,
+    val mangaKey: String,
+    val savedAt: Long,
+    val mangaSnapshotJson: String
+)

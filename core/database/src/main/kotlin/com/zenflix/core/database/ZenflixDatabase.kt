@@ -16,9 +16,11 @@ import androidx.room.RoomDatabase
         BookmarkEntity::class,
         DownloadEntity::class,
         CachedBlobEntity::class,
-        SearchHistoryEntity::class
+        SearchHistoryEntity::class,
+        MangaProgressEntity::class,
+        MangaSavedEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class ZenflixDatabase : RoomDatabase() {
@@ -32,4 +34,5 @@ abstract class ZenflixDatabase : RoomDatabase() {
     abstract fun downloadDao(): DownloadDao
     abstract fun cachedBlobDao(): CachedBlobDao
     abstract fun searchHistoryDao(): SearchHistoryDao
+    abstract fun mangaDao(): MangaDao
 }
