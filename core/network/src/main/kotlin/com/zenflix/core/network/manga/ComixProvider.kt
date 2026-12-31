@@ -20,14 +20,21 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
 import java.util.Calendar
 import javax.inject.Inject
@@ -38,7 +45,8 @@ class ComixProvider private constructor(
     private val client: OkHttpClient,
     private val json: Json,
     private val webViewCoordinator: HiddenWebViewCoordinator?,
-    @Suppress("UNUSED_PARAMETER") marker: Unit = Unit
+    private val siteCheckOverride: (suspend () -> Boolean)?,
+    private val requestIntervalMs: Long
 ) : MangaSourceProvider {
 
     @Inject
@@ -46,9 +54,15 @@ class ComixProvider private constructor(
         @MangaOkHttp client: OkHttpClient,
         json: Json,
         webViewCoordinator: HiddenWebViewCoordinator
-    ) : this(client, json, webViewCoordinator, Unit)
+    ) : this(client, json, webViewCoordinator, null, DEFAULT_REQUEST_INTERVAL_MS)
 
-    internal constructor(client: OkHttpClient, json: Json) : this(client, json, null, Unit)
+    internal constructor(client: OkHttpClient, json: Json) : this(client, json, null, null, 0L)
+
+    internal constructor(
+        client: OkHttpClient,
+        json: Json,
+        siteCheck: suspend () -> Boolean
+    ) : this(client, json, null, siteCheck, 0L)
 
     override val id: String = "comix"
 
@@ -58,14 +72,15 @@ class ComixProvider private constructor(
     @Volatile
     private var activeKey: ComixSiteKey = ComixSiteKey.BUILTIN
 
+    private val pacerMutex = Mutex()
+    private var nextRequestAtNanos: Long = 0L
+
+    private val siteCheckMutex = Mutex()
+    @Volatile
+    private var siteCheckPasses: Int = 0
+
     private val apiBase: String
         get() = "${baseUrl.trimEnd('/')}/api/v1"
-
-    private val htmlHeaders: Map<String, String>
-        get() = mapOf(
-            "Accept" to "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-            "Referer" to "${baseUrl.trimEnd('/')}/"
-        )
 
     override suspend fun popular(page: Int, allowAdult: Boolean): List<MangaCard> =
         popular(page, allowAdult, MangaLanguageCatalog.DEFAULT)
@@ -252,9 +267,14 @@ class ComixProvider private constructor(
         val first = fetchChapterPage(hid, page = 1, refererPath = refererPath)
         val lastPage = first.lastPage.coerceAtLeast(1)
         if (lastPage == 1) return first.records
+        val semaphore = Semaphore(MAX_CHAPTER_PAGE_CONCURRENCY)
         val rest = coroutineScope {
             (2..lastPage).map { p ->
-                async { fetchChapterPage(hid, page = p, refererPath = refererPath).records }
+                async {
+                    semaphore.withPermit {
+                        fetchChapterPage(hid, page = p, refererPath = refererPath).records
+                    }
+                }
             }.awaitAll()
         }
         return first.records + rest.flatten()
@@ -285,6 +305,7 @@ class ComixProvider private constructor(
         refererPath: String,
         retried: Boolean = false
     ): JsonObject {
+        paceRequest()
         val key = activeKey
         val signedUrl = url.newBuilder()
             .addQueryParameter("_", key.sign(url))
@@ -299,6 +320,7 @@ class ComixProvider private constructor(
             .header("Referer", "$origin$refererPath")
             .header("Origin", origin)
             .build()
+        val passesBefore = siteCheckPasses
 
         client.newCall(request).execute().use { response ->
             val rawBytes = response.body?.bytes() ?: ByteArray(0)
@@ -313,8 +335,13 @@ class ComixProvider private constructor(
                 return parsed?.obj("result") ?: error("Comix response missing result object")
             }
 
-            val code = parsed?.str("code")?.lowercase()
-            if (!retried && response.code == 403 && code in KEY_REFUSALS) {
+            val errorField = parsed?.str("error")?.lowercase()
+            val codeField = parsed?.str("code")?.lowercase()
+            if (!retried && (errorField == CAPTCHA_REQUIRED || codeField == CAPTCHA_REQUIRED)) {
+                passSiteCheck(passesBefore)
+                return apiGetResult(url, refererPath, retried = true)
+            }
+            if (!retried && (codeField in KEY_REFUSALS || errorField in KEY_REFUSALS)) {
                 refreshSiteKey(failedKey = key)
                 return apiGetResult(url, refererPath, retried = true)
             }
@@ -322,8 +349,114 @@ class ComixProvider private constructor(
                 delay(BAD_GATEWAY_RETRY_MS)
                 return apiGetResult(url, refererPath, retried = true)
             }
-            val errorMsg = parsed?.str("error") ?: "HTTP ${response.code}"
+            val errorMsg = when (errorField) {
+                CAPTCHA_REQUIRED -> SITE_CHECK_FAILED_ERROR
+                else -> parsed?.str("error") ?: "HTTP ${response.code}"
+            }
             throw IOException("Comix request failed (${response.code}): $errorMsg")
+        }
+    }
+
+    private suspend fun paceRequest() {
+        if (requestIntervalMs <= 0L) return
+        val waitMs = pacerMutex.withLock {
+            val now = System.nanoTime()
+            val slot = maxOf(now, nextRequestAtNanos)
+            nextRequestAtNanos = slot + requestIntervalMs * 1_000_000L
+            (slot - now) / 1_000_000L
+        }
+        if (waitMs > 0L) delay(waitMs)
+    }
+
+    private suspend fun passSiteCheck(passesBefore: Int) {
+        val override = siteCheckOverride
+        if (override != null) {
+            siteCheckMutex.withLock {
+                if (siteCheckPasses != passesBefore) return
+                if (!override()) throw IOException(SITE_CHECK_FAILED_ERROR)
+                siteCheckPasses += 1
+            }
+            return
+        }
+        siteCheckMutex.withLock {
+            if (siteCheckPasses != passesBefore) return@withLock
+            val coordinator = webViewCoordinator
+                ?: throw IOException(SITE_CHECK_FAILED_ERROR)
+            val origin = baseUrl.trimEnd('/')
+            val challengeUrl = "$origin$WAF_CHALLENGE_PATH?return=/"
+            val challengeHtml = fetchChallengeHtml(origin)
+            val siteKey = TURNSTILE_SITE_KEY.find(challengeHtml)?.groupValues?.get(1)
+                ?: throw IOException("Comix site check page did not provide a Turnstile key")
+            val token = coordinator.getTurnstileToken(
+                url = challengeUrl,
+                siteKey = siteKey,
+                userAgent = MangaHttp.MOBILE_UA
+            ) ?: throw IOException(SITE_CHECK_FAILED_ERROR)
+            val verifyUrl = "$origin$WAF_VERIFY_PATH"
+            val verifyBody = buildJsonObject {
+                put("cf_turnstile_token", JsonPrimitive(token))
+            }.toString().toRequestBody(JSON_MEDIA_TYPE)
+            paceRequest()
+            val verifyRequest = Request.Builder()
+                .url(verifyUrl)
+                .header("User-Agent", MangaHttp.MOBILE_UA)
+                .header("Accept", "application/json")
+                .header("X-Requested-With", "XMLHttpRequest")
+                .header("X-Rt", "0")
+                .header("Referer", challengeUrl)
+                .header("Origin", origin)
+                .post(verifyBody)
+                .build()
+            val verified = client.newCall(verifyRequest).execute().use { response ->
+                val text = response.body?.string().orEmpty()
+                val obj = runCatching { json.parseToJsonElement(text).asObj() }.getOrNull()
+                response.isSuccessful && obj?.bool("success") == true
+            }
+            if (!verified) throw IOException("Comix site check was rejected. Please try again.")
+            siteCheckPasses += 1
+        }
+    }
+
+    private suspend fun fetchChallengeHtml(origin: String): String {
+        paceRequest()
+        val request = Request.Builder()
+            .url("$origin$WAF_CHALLENGE_PATH?return=/")
+            .header("User-Agent", MangaHttp.MOBILE_UA)
+            .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+            .build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) {
+                throw IOException("Comix site check page failed (${response.code})")
+            }
+            return response.body?.string().orEmpty()
+        }
+    }
+
+    private suspend fun fetchPublicText(
+        url: String,
+        referer: String,
+        retried: Boolean = false
+    ): String {
+        paceRequest()
+        val passesBefore = siteCheckPasses
+        val request = Request.Builder()
+            .url(url)
+            .header("User-Agent", MangaHttp.MOBILE_UA)
+            .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+            .header("Referer", referer)
+            .build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            val finalPath = response.request.url.encodedPath
+            val challenged = finalPath == WAF_CHALLENGE_PATH ||
+                (response.code == 403 && (body.contains("cf-turnstile", true) || body.contains("Security check", true)))
+            if (challenged) {
+                if (retried) throw IOException(SITE_CHECK_FAILED_ERROR)
+                passSiteCheck(passesBefore)
+                return fetchPublicText(url, referer, retried = true)
+            }
+            if (!response.isSuccessful) throw IOException("Comix request failed (${response.code})")
+            return body
         }
     }
 
@@ -331,22 +464,23 @@ class ComixProvider private constructor(
         if (activeKey.id != failedKey.id) return@withLock
         val coordinator = webViewCoordinator
             ?: throw IOException("Comix site key expired and no WebView extractor is available")
+        val origin = baseUrl.trimEnd('/')
 
-        val homeHtml = MangaHttp.getText(client, "${baseUrl.trimEnd('/')}/", htmlHeaders, MangaHttp.MOBILE_UA)
+        val homeHtml = fetchPublicText("$origin/", referer = "$origin/")
         val mainUrl = MangaParse.doc(homeHtml, baseUrl)
             .selectFirst("script[src*='/dist/main-']")
             ?.absUrl("src")
             ?.takeIf { it.isNotBlank() }
             ?: throw IOException("Comix main bundle script not found")
 
-        val mainSource = MangaHttp.getText(client, mainUrl, htmlHeaders, MangaHttp.MOBILE_UA)
+        val mainSource = fetchPublicText(mainUrl, referer = "$origin/")
         val secureName = SECURE_IMPORT_REGEX.find(mainSource)?.groupValues?.get(1)
             ?: throw IOException("Comix secure key module reference not found")
         val secureUrl = mainUrl.toHttpUrl().resolve(secureName)?.toString()
             ?: throw IOException("Unable to resolve Comix secure module URL")
 
-        val secureSource = MangaHttp.getText(client, secureUrl, htmlHeaders, MangaHttp.MOBILE_UA)
-        val captured = coordinator.extractComixKey("${baseUrl.trimEnd('/')}/", secureSource)
+        val secureSource = fetchPublicText(secureUrl, referer = "$origin/")
+        val captured = coordinator.extractComixKey("$origin/", secureSource)
             ?: throw IOException("Timed out extracting Comix site key")
         val refreshed = ComixSiteKey.parseCaptured(captured)
             ?: throw IOException("Invalid Comix site key payload extracted")
@@ -578,11 +712,20 @@ class ComixProvider private constructor(
     private companion object {
         const val BROWSE_PAGE_LIMIT = 28
         const val CHAPTER_PAGE_LIMIT = 100
+        const val MAX_CHAPTER_PAGE_CONCURRENCY = 2
+        const val DEFAULT_REQUEST_INTERVAL_MS = 400L
         const val ENCRYPTED_BODY_VERSION = "3"
         const val OFFICIAL_GROUP_ID = 10702
         const val BAD_GATEWAY_RETRY_MS = 250L
+        const val CAPTCHA_REQUIRED = "captcha_required"
+        const val WAF_CHALLENGE_PATH = "/@waf/challenge"
+        const val WAF_VERIFY_PATH = "/@waf/verify"
+        const val SITE_CHECK_FAILED_ERROR =
+            "Comix requires a human verification check that could not be completed. Please try again."
         val KEY_REFUSALS = setOf("key_retired", "invalid_token", "missing_token")
         val SECURE_IMPORT_REGEX = Regex("""\./(secure-[\w-]+\.js)""")
+        val TURNSTILE_SITE_KEY = Regex("""sitekey:\s*["']([^"']+)["']""")
+        val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
         val RELATIVE_DATE_REGEX =
             Regex("""^(\d+)\s*(s|sec|secs|m|min|mins|h|hr|hrs|d|day|days|w|week|weeks|mo|mos|month|months|y|yr|yrs|year|years)$""")
     }

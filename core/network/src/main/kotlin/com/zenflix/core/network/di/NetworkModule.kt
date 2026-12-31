@@ -136,6 +136,7 @@ object NetworkModule {
         val cache = Cache(cacheDir, 16L * 1024L * 1024L)
         return OkHttpClient.Builder()
             .cache(cache)
+            .cookieJar(WebViewCookieJar())
             .connectTimeout(12, TimeUnit.SECONDS)
             .readTimeout(20, TimeUnit.SECONDS)
             .writeTimeout(15, TimeUnit.SECONDS)

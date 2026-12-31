@@ -1,11 +1,18 @@
 package com.zenflix.core.network.anime
 
 import android.annotation.SuppressLint
+import android.app.Dialog
 import android.content.Context
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.util.DisplayMetrics
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowManager
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.RenderProcessGoneDetail
@@ -22,6 +29,7 @@ import com.zenflix.core.model.AnimeResolvedStream
 import com.zenflix.core.model.AnimeStreamKind
 import com.zenflix.core.model.SkipSegment
 import com.zenflix.core.model.SubtitleTrackDto
+import com.zenflix.core.network.ForegroundActivityTracker
 import com.zenflix.core.network.di.AnimeOkHttp
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CompletableDeferred
@@ -40,6 +48,7 @@ import kotlinx.serialization.json.intOrNull
 import okhttp3.OkHttpClient
 import java.net.URI
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -51,7 +60,8 @@ import javax.inject.Singleton
  */
 @Singleton
 class HiddenWebViewCoordinator @Inject constructor(
-    @ApplicationContext private val appContext: Context
+    @ApplicationContext private val appContext: Context,
+    private val activityTracker: ForegroundActivityTracker
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val mutex = Mutex()
@@ -65,26 +75,47 @@ class HiddenWebViewCoordinator @Inject constructor(
         createWebView().also { webView = it }
     }
 
+    private fun createWebView(): WebView = WebView(appContext).apply {
+        configureWebView(this)
+        layOutOffscreen(this)
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
-    private fun createWebView(): WebView {
-        return WebView(appContext).apply {
-            CookieManager.getInstance().setAcceptCookie(true)
-            CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
-            settings.apply {
-                javaScriptEnabled = true
-                domStorageEnabled = true
-                mediaPlaybackRequiresUserGesture = false
-                mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-                allowFileAccess = false
-                allowContentAccess = false
-                setSupportMultipleWindows(false)
-                userAgentString = userAgentString.replace("; wv", "")
-            }
-            webChromeClient = object : WebChromeClient() {
-                override fun onCreateWindow(
-                    view: WebView?, isDialog: Boolean, isUserGesture: Boolean, resultMsg: android.os.Message?
-                ): Boolean = false
-            }
+    private fun configureWebView(wv: WebView) {
+        CookieManager.getInstance().setAcceptCookie(true)
+        CookieManager.getInstance().setAcceptThirdPartyCookies(wv, true)
+        wv.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            blockNetworkImage = false
+            useWideViewPort = false
+            loadWithOverviewMode = false
+            mediaPlaybackRequiresUserGesture = false
+            mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            allowFileAccess = false
+            allowContentAccess = false
+            setSupportMultipleWindows(false)
+            userAgentString = userAgentString.replace("; wv", "")
+        }
+        wv.webChromeClient = object : WebChromeClient() {
+            override fun onCreateWindow(
+                view: WebView?, isDialog: Boolean, isUserGesture: Boolean, resultMsg: android.os.Message?
+            ): Boolean = false
+        }
+    }
+
+    /** Gives an unattached WebView the screen's viewport so Turnstile widgets can render. */
+    private fun layOutOffscreen(wv: WebView) {
+        runCatching {
+            val metrics: DisplayMetrics = appContext.resources.displayMetrics
+            val width = metrics.widthPixels.coerceAtLeast(1)
+            val height = metrics.heightPixels.coerceAtLeast(1)
+            wv.layoutParams = ViewGroup.LayoutParams(width, height)
+            wv.measure(
+                View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY)
+            )
+            wv.layout(0, 0, width, height)
         }
     }
 
@@ -321,6 +352,166 @@ class HiddenWebViewCoordinator @Inject constructor(
         val captured = pollJs(wv, findKeyJs, timeoutMs)
         withContext(Dispatchers.Main.immediate) { wv.loadUrl("about:blank") }
         captured
+    }
+
+    /**
+     * Renders a Cloudflare Turnstile widget for [siteKey] in a local page whose origin is [url]
+     * and returns the token. Uses `interaction-only`; when Turnstile needs a user tap, the
+     * WebView is shown in a dimmed overlay on the foreground Activity until the check completes.
+     */
+    suspend fun getTurnstileToken(
+        url: String,
+        siteKey: String,
+        timeoutMs: Long = 45_000L,
+        userAgent: String? = null
+    ): String? = mutex.withLock {
+        val wv = withContext(Dispatchers.Main.immediate) {
+            runCatching {
+                WebView(appContext).apply {
+                    configureWebView(this)
+                    layOutOffscreen(this)
+                    setBackgroundColor(Color.TRANSPARENT)
+                }
+            }.getOrNull()
+        } ?: return@withLock null
+        val siteKeyLiteral = org.json.JSONObject.quote(siteKey)
+        val html = """
+            <!DOCTYPE html>
+            <html>
+            <head>
+                <meta name="viewport" content="width=device-width, initial-scale=1">
+                <link rel="icon" href="data:,">
+                <style>
+                    html, body {
+                        margin: 0; padding: 0; width: 100%; height: 100%;
+                        background: transparent; display: flex;
+                        justify-content: center; align-items: center;
+                    }
+                    #challenge { display: flex; justify-content: center; align-items: center; }
+                </style>
+            </head>
+            <body>
+                <div id="challenge"></div>
+                <script>
+                    function onTurnstileLoad() {
+                        var options = {
+                            sitekey: $siteKeyLiteral,
+                            theme: 'dark',
+                            appearance: 'interaction-only',
+                            callback: function (token) {
+                                window.__zfTurnstileResult = 'token:' + token;
+                            },
+                            'before-interactive-callback': function () {
+                                window.__zfTurnstileStage = 'interactive';
+                            },
+                            'after-interactive-callback': function () {
+                                window.__zfTurnstileStage = '';
+                            },
+                            'error-callback': function (e) {
+                                window.__zfTurnstileResult = 'error:' + String(e || 'unknown');
+                            },
+                            'expired-callback': function () {
+                                window.__zfTurnstileResult = 'error:expired';
+                            },
+                            'timeout-callback': function () {
+                                window.__zfTurnstileResult = 'error:timeout';
+                            }
+                        };
+                        if (window.turnstile) window.turnstile.render('#challenge', options);
+                    }
+                </script>
+                <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&amp;onload=onTurnstileLoad"
+                        onerror="window.__zfTurnstileResult = 'error:script_load_failed'"></script>
+            </body>
+            </html>
+        """.trimIndent()
+        withContext(Dispatchers.Main.immediate) {
+            if (!userAgent.isNullOrBlank()) {
+                wv.settings.userAgentString = userAgent
+            } else {
+                val originalUa = wv.settings.userAgentString
+                val major = Regex("""Chrome/(\d+)""").find(originalUa)?.groupValues?.get(1)
+                if (major != null) {
+                    wv.settings.userAgentString =
+                        "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) " +
+                            "Chrome/$major.0.0.0 Mobile Safari/537.36"
+                }
+            }
+            installSafeClient(wv, object : WebViewClient() {})
+            wv.loadDataWithBaseURL(url, html, "text/html", "UTF-8", null)
+        }
+        val cancelled = AtomicBoolean(false)
+        var dialog: Dialog? = null
+        val deadline = SystemClock.elapsedRealtime() + timeoutMs
+        var token: String? = null
+        try {
+            while (SystemClock.elapsedRealtime() < deadline && !cancelled.get()) {
+                val raw = evaluateJs(
+                    wv,
+                    "(function(){ if (window.__zfTurnstileResult) return 'R:' + window.__zfTurnstileResult; " +
+                        "if (window.__zfTurnstileStage) return 'S:' + window.__zfTurnstileStage; return ''; })()"
+                )
+                if (!raw.isNullOrBlank()) {
+                    when {
+                        raw.startsWith("R:") -> {
+                            val value = raw.removePrefix("R:")
+                            if (value.startsWith("token:")) {
+                                token = value.removePrefix("token:").trim().takeIf { it.isNotEmpty() }
+                            }
+                            break
+                        }
+                        raw == "S:interactive" && dialog == null -> {
+                            dialog = withContext(Dispatchers.Main.immediate) {
+                                val activity = activityTracker.current() ?: return@withContext null
+                                runCatching {
+                                    val d = Dialog(activity, android.R.style.Theme_Translucent_NoTitleBar)
+                                    d.setOnCancelListener { cancelled.set(true) }
+                                    d.window?.apply {
+                                        setLayout(
+                                            ViewGroup.LayoutParams.MATCH_PARENT,
+                                            ViewGroup.LayoutParams.MATCH_PARENT
+                                        )
+                                        setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+                                        addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+                                        setDimAmount(0.6f)
+                                    }
+                                    (wv.parent as? ViewGroup)?.removeView(wv)
+                                    wv.layoutParams = ViewGroup.LayoutParams(
+                                        ViewGroup.LayoutParams.MATCH_PARENT,
+                                        ViewGroup.LayoutParams.MATCH_PARENT
+                                    )
+                                    d.setContentView(wv)
+                                    d.show()
+                                    d
+                                }.getOrNull()
+                            }
+                            if (dialog == null) cancelled.set(true)
+                        }
+                    }
+                }
+                if (!cancelled.get()) delay(250L)
+            }
+        } finally {
+            withContext(Dispatchers.Main.immediate) {
+                runCatching {
+                    dialog?.setOnCancelListener(null)
+                    dialog?.dismiss()
+                    (wv.parent as? ViewGroup)?.removeView(wv)
+                    wv.stopLoading()
+                    wv.loadUrl("about:blank")
+                    wv.destroy()
+                }
+            }
+        }
+        token
+    }
+
+    private suspend fun evaluateJs(wv: WebView, script: String): String? {
+        val deferred = CompletableDeferred<String?>()
+        withContext(Dispatchers.Main.immediate) {
+            wv.evaluateJavascript(script) { result -> deferred.complete(decodeEvalResult(result)) }
+        }
+        return withTimeoutOrNull(2_000L) { deferred.await() }
     }
 
     private suspend fun ensureOriginReady(wv: WebView, origin: String, timeoutMs: Long): Boolean {

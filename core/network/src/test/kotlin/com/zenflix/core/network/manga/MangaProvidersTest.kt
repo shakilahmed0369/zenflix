@@ -1206,5 +1206,63 @@ class MangaProvidersTest {
         assertEquals("/api/v1/chapters/1002", pagesReq.requestUrl?.encodedPath)
     }
 
+    @Test
+    fun comixCaptchaChallengeRunsSiteCheckAndRetriesOnce() = runTest {
+        var siteChecks = 0
+        val provider = ComixProvider(client, json) {
+            siteChecks += 1
+            true
+        }
+        provider.baseUrl = baseUrl()
+
+        val listJson = """
+            {
+              "status": "ok",
+              "result": {
+                "items": [
+                  { "hid": "0j5d", "title": "Star-Embracing Swordmaster" }
+                ]
+              }
+            }
+        """.trimIndent()
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(403)
+                .setHeader("Content-Type", "application/json")
+                .setBody("""{"error":"captcha_required","challenge":"/@waf/challenge"}""")
+        )
+        enqueueJson(listJson)
+
+        val popular = provider.popular(page = 0, allowAdult = false)
+        assertEquals(1, popular.size)
+        assertEquals("0j5d", popular.first().sourceId)
+        assertEquals(1, siteChecks)
+
+        val first = server.takeRequest()
+        val second = server.takeRequest()
+        assertEquals("/api/v1/manga", first.requestUrl?.encodedPath)
+        assertEquals("/api/v1/manga", second.requestUrl?.encodedPath)
+        assertTrue(second.requestUrl?.queryParameter("_")?.startsWith("byd~") == true)
+        assertEquals(first.requestUrl?.queryParameter("_"), second.requestUrl?.queryParameter("_"))
+    }
+
+    @Test
+    fun comixCaptchaChallengeFailureThrowsClearError() = runTest {
+        val provider = ComixProvider(client, json) { false }
+        provider.baseUrl = baseUrl()
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(403)
+                .setHeader("Content-Type", "application/json")
+                .setBody("""{"error":"captcha_required","challenge":"/@waf/challenge"}""")
+        )
+
+        val error = runCatching { provider.popular(page = 0, allowAdult = false) }.exceptionOrNull()
+        assertNotNull(error)
+        assertTrue(error is java.io.IOException)
+        assertTrue(error?.message.orEmpty().contains("human verification"))
+        assertEquals(1, server.requestCount)
+    }
+
     // endregion
 }
