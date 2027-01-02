@@ -1,56 +1,56 @@
 {
-    "versionTag":  "v1.0.11",
-    "versionName":  "1.0.11",
-    "releaseNotes":  "Added Comix request pacing, capped chapter page concurrency, and interactive human-verification prompt support for 403 site checks.",
-    "releasePageUrl":  "https://github.com/shakilahmed0369/zenflix/releases/tag/v1.0.11",
+    "versionTag":  "v1.0.12",
+    "versionName":  "1.0.12",
+    "releaseNotes":  "Fixed Browse infinite scroll pagination past page 1 and fixed Home Continue Watching deduplication, between-episode retention, and playback progress saving.",
+    "releasePageUrl":  "https://github.com/shakilahmed0369/zenflix/releases/tag/v1.0.12",
     "assets":  [
                    {
                        "name":  "app-mobile-universal-release.apk",
-                       "url":  "https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.11/app-mobile-universal-release.apk",
-                       "size":  7476286,
-                       "sha256":  "bd7c26466e3373e75560c4443c1821aebe3b4957d8596b8eede770614ecc7f8c"
+                       "url":  "https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.12/app-mobile-universal-release.apk",
+                       "size":  7477685,
+                       "sha256":  "213cfcef815567b67d4fd5c5ea320e1f239d369bde38ec6b7b2969ef2ea5f1a1"
                    },
                    {
                        "name":  "app-mobile-arm64-v8a-release.apk",
-                       "url":  "https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.11/app-mobile-arm64-v8a-release.apk",
-                       "size":  5270324,
-                       "sha256":  "7bd6789e97e8dc0ac9a00c5bbaaecbed0af0bbc4cf78e1673a6dad5a4abdc66f"
+                       "url":  "https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.12/app-mobile-arm64-v8a-release.apk",
+                       "size":  5271710,
+                       "sha256":  "da14f1280f02cad8a2ff99ac4d42c701c3332289981bd40a1c6c371abc8e7661"
                    },
                    {
                        "name":  "app-mobile-armeabi-v7a-release.apk",
-                       "url":  "https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.11/app-mobile-armeabi-v7a-release.apk",
-                       "size":  5257516,
-                       "sha256":  "a02867570b2019fefcf1cffa99612bb36d2900b47e93489c9387da7a25ac7b92"
+                       "url":  "https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.12/app-mobile-armeabi-v7a-release.apk",
+                       "size":  5258931,
+                       "sha256":  "0cebd893dd303797a119e89ff689a50b92abfd448826e65b54781e3465e1b40e"
                    },
                    {
                        "name":  "app-mobile-x86_64-release.apk",
-                       "url":  "https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.11/app-mobile-x86_64-release.apk",
-                       "size":  5280779,
-                       "sha256":  "d353afabc07926e97d1f05b11317a7a2958f7ee9d5d3508849e2dd250c890841"
+                       "url":  "https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.12/app-mobile-x86_64-release.apk",
+                       "size":  5282170,
+                       "sha256":  "b0cb483c5310cf26e23d0f5db27a3e3e30cdd87d1a287189e4ef98904c26feec"
                    },
                    {
                        "name":  "app-tv-universal-release.apk",
-                       "url":  "https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.11/app-tv-universal-release.apk",
-                       "size":  7241396,
-                       "sha256":  "2f78f2f2b1aecd64650b3be2300cefbce8cc165a474c461177965311a3b03090"
+                       "url":  "https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.12/app-tv-universal-release.apk",
+                       "size":  7242831,
+                       "sha256":  "ff2af8435a5b74a3632cc6c3b0c9e134ce93e08dff2a75a3860d509f3ac0fce8"
                    },
                    {
                        "name":  "app-tv-arm64-v8a-release.apk",
-                       "url":  "https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.11/app-tv-arm64-v8a-release.apk",
-                       "size":  5035438,
-                       "sha256":  "1e38845a9b0f76128a401adbb518de3f292f39adf383d82cf14fbfaa52d278ea"
+                       "url":  "https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.12/app-tv-arm64-v8a-release.apk",
+                       "size":  5036861,
+                       "sha256":  "d8c7cffdbce27474161546fe677a42c3e1c09208db4a4e0738adb4044044fd28"
                    },
                    {
                        "name":  "app-tv-armeabi-v7a-release.apk",
-                       "url":  "https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.11/app-tv-armeabi-v7a-release.apk",
-                       "size":  5022635,
-                       "sha256":  "12ca4289874958d4713904bf1d53709f325dbf501d34b932079385b479613471"
+                       "url":  "https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.12/app-tv-armeabi-v7a-release.apk",
+                       "size":  5024063,
+                       "sha256":  "555de3580b3ec6fe629dd1333b6fa954364b7904ac5398b6ce6ec74915138bf9"
                    },
                    {
                        "name":  "app-tv-x86_64-release.apk",
-                       "url":  "https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.11/app-tv-x86_64-release.apk",
-                       "size":  5045882,
-                       "sha256":  "7a2c79240cde825f102153f9609af21e497527f3a75065f8ebc7a6a4850ba5a8"
+                       "url":  "https://github.com/shakilahmed0369/zenflix/releases/download/v1.0.12/app-tv-x86_64-release.apk",
+                       "size":  5047315,
+                       "sha256":  "59ddd1bc04f28cc0007dfc6b9882652cdf78310aeec54772d7cc9c755be01d66"
                    }
                ]
 }
