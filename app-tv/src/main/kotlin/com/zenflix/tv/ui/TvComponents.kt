@@ -725,8 +725,10 @@ fun TvContinueWatchingCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(Modifier.height(2.dp))
+                val cwLabel = if (cw.episodeKey == "m") "Movie" else cw.episodeKey.uppercase()
+                val cwStatus = if (cw.isCompleted) "Up next" else "${cw.remainingMinutes}m left"
                 Text(
-                    text = "${if (cw.episodeKey == "m") "Movie" else cw.episodeKey.uppercase()} · ${cw.remainingMinutes}m left",
+                    text = "$cwLabel · $cwStatus",
                     color = ZenflixColors.Secondary,
                     fontSize = 12.sp
                 )

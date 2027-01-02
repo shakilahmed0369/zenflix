@@ -591,6 +591,8 @@ data class SearchUiState(
     val filteredRemoteResults: List<TitleCard> = emptyList(),
     val availableGenres: List<String> = DEFAULT_SEARCH_GENRES,
     val total: Int = 0,
+    val remoteOffset: Int = 0,
+    val hasMoreRemote: Boolean = false,
     val isSearching: Boolean = false,
     val isLoadingMore: Boolean = false,
     val surpriseTitleId: String? = null,
@@ -619,8 +621,9 @@ data class SearchUiState(
         get() = (hasActiveQuery || isDiscoveryMode) &&
             !isSearching &&
             !isLoadingMore &&
+            hasMoreRemote &&
             remoteResults.isNotEmpty() &&
-            remoteResults.size < total
+            remoteOffset < total
 }
 
 @HiltViewModel
@@ -782,6 +785,8 @@ class SearchViewModel @Inject constructor(
                         filteredInstantResults = emptyList(),
                         filteredRemoteResults = emptyList(),
                         total = 0,
+                        remoteOffset = 0,
+                        hasMoreRemote = false,
                         isSearching = true,
                         isLoadingMore = false,
                         error = null
@@ -799,6 +804,8 @@ class SearchViewModel @Inject constructor(
                         isSearching = false,
                         isLoadingMore = false,
                         total = 0,
+                        remoteOffset = 0,
+                        hasMoreRemote = false,
                         error = null
                     )
                 }
@@ -816,6 +823,8 @@ class SearchViewModel @Inject constructor(
                     filteredInstantResults = emptyList(),
                     filteredRemoteResults = emptyList(),
                     total = 0,
+                    remoteOffset = 0,
+                    hasMoreRemote = false,
                     isSearching = true,
                     isLoadingMore = false,
                     error = null
@@ -874,6 +883,8 @@ class SearchViewModel @Inject constructor(
                         trustServerScopedFilters = !needsRemoteRefetch(prev.filter, nextFilter)
                     )
                 },
+                remoteOffset = if (clearStaleRemote) 0 else cur.remoteOffset,
+                hasMoreRemote = if (clearStaleRemote) false else cur.hasMoreRemote,
                 isSearching = trimmed.length >= 2 || !nextFilter.isDefault || prev.defaultBrowseEnabled,
                 isLoadingMore = false,
                 error = null
@@ -890,6 +901,8 @@ class SearchViewModel @Inject constructor(
                     filteredInstantResults = emptyList(),
                     filteredRemoteResults = emptyList(),
                     total = 0,
+                    remoteOffset = 0,
+                    hasMoreRemote = false,
                     isSearching = false
                 )
             }
@@ -911,7 +924,7 @@ class SearchViewModel @Inject constructor(
     fun loadMore() {
         val cur = _state.value
         if (!cur.canLoadMore) return
-        val offset = cur.remoteResults.size
+        val offset = cur.remoteOffset
         val filter = cur.filter
         val trimmed = cur.query.trim()
 
@@ -939,6 +952,7 @@ class SearchViewModel @Inject constructor(
                         indexGenres,
                         trustServerScopedFilters = true
                     )
+                    val nextOffset = state.remoteOffset + resp.items.size
                     state.copy(
                         remoteResults = mergedRemote,
                         filteredRemoteResults = filteredMerged,
@@ -950,6 +964,8 @@ class SearchViewModel @Inject constructor(
                             allowAdult = allowAdultAnime
                         ),
                         total = resp.total,
+                        remoteOffset = nextOffset,
+                        hasMoreRemote = resp.items.isNotEmpty() && nextOffset < resp.total,
                         isLoadingMore = false
                     )
                 }
@@ -1032,6 +1048,8 @@ class SearchViewModel @Inject constructor(
                                 allowAdult = allowAdultAnime
                             ),
                             total = resp.total,
+                            remoteOffset = resp.items.size,
+                            hasMoreRemote = resp.items.isNotEmpty() && resp.items.size < resp.total,
                             isSearching = false
                         )
                     }
@@ -1076,6 +1094,8 @@ class SearchViewModel @Inject constructor(
                             allowAdult = allowAdultAnime
                         ),
                         total = resp.total,
+                        remoteOffset = resp.items.size,
+                        hasMoreRemote = resp.items.isNotEmpty() && resp.items.size < resp.total,
                         isSearching = false,
                         error = null
                     )

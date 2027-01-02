@@ -25,8 +25,12 @@ import com.zenflix.core.player.SourceKind
 import com.zenflix.core.player.VideoQualityOption
 import com.zenflix.core.player.ZenflixPlayerController
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -174,6 +178,9 @@ class PlayerViewModel @Inject constructor(
     }
 
     fun loadEpisode(season: Int?, episode: Int?) {
+        if (activeSourceState.value != null || embedDurationMs > 0L || playerController.state.value.durationMs > 0L) {
+            persistProgressOnExit()
+        }
         loadEpisodeJob?.cancel()
         loadEpisodeJob = viewModelScope.launch {
             resolvingState.value = true
@@ -189,6 +196,11 @@ class PlayerViewModel @Inject constructor(
                 catalogRepo.getTitleDetail(initialTitleId).data
             }.getOrNull()
             titleDataState.value = tData
+            if (tData != null) {
+                viewModelScope.launch {
+                    userDataRepo.refreshTitleSnapshotIfBare(profile.id, tData.row)
+                }
+            }
 
             val epKey = if (season != null && episode != null) "s${season}e${episode}" else "m"
             val resumeMs = userDataRepo.getSavedPositionMs(profile.id, initialTitleId, epKey)
@@ -513,7 +525,8 @@ class PlayerViewModel @Inject constructor(
         val s = seasonState.value
         val e = episodeState.value
         val epKey = if (s != null && e != null) "s${s}e${e}" else "m"
-        viewModelScope.launch {
+        val scope = if (viewModelScope.isActive) viewModelScope else CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        scope.launch {
             withContext(NonCancellable) {
                 val profile = profileRepo.getActiveProfileSnapshot()
                 userDataRepo.savePlaybackProgress(profile.id, card, epKey, posMs, durMs, recordHistory)

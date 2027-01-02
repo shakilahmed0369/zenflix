@@ -61,7 +61,15 @@ class UserDataRepository @Inject constructor(
     private val json: Json
 ) {
     fun observeContinueWatching(profileId: String): Flow<List<WatchProgress>> =
-        progressDao.observeContinueWatching(profileId).map { rows -> rows.map { it.toModel() } }
+        combine(
+            progressDao.observeContinueWatching(profileId),
+            libraryDao.observeAll(profileId)
+        ) { rows, libraryRows ->
+            val doneIds = libraryRows.mapNotNullTo(HashSet()) { item ->
+                if (LibraryFolder.fromKey(item.folder) == LibraryFolder.DONE) item.titleId else null
+            }
+            selectContinueWatching(rows.map { it.toModel() }, doneTitleIds = doneIds)
+        }
 
     fun observeProgressForTitle(profileId: String, titleId: String): Flow<List<WatchProgress>> =
         progressDao.observeProgressForTitle(profileId, titleId).map { rows -> rows.map { it.toModel() } }
@@ -135,11 +143,16 @@ class UserDataRepository @Inject constructor(
     ) {
         if (durationMs <= 0L) return
         val existing = progressDao.getProgress(profileId, title.id, episodeKey)
-        if (existing == null && positionMs < 15_000L && positionMs < durationMs * 0.03f) return
+        if (existing == null && positionMs < 5_000L && positionMs < durationMs * 0.01f) return
 
         val completed = (positionMs.toFloat() / durationMs) >= 0.92f
         val now = System.currentTimeMillis()
-        val snapshot = encodeSnapshot(title)
+        val isBareFallback = title.poster == null && title.backdrop == null && title.title == title.id
+        val snapshot = if (isBareFallback && existing?.titleSnapshotJson != null) {
+            existing.titleSnapshotJson
+        } else {
+            encodeSnapshot(title)
+        }
 
         progressDao.upsert(
             WatchProgressEntity(
@@ -445,6 +458,18 @@ class UserDataRepository @Inject constructor(
         return libraryDao.observeAll(profileId).first().take(limit).map { it.titleId to 1 }
     }
 
+    suspend fun refreshTitleSnapshotIfBare(profileId: String, title: TitleCard) {
+        if (title.poster == null && title.backdrop == null && title.title == title.id) return
+        val encoded = encodeSnapshot(title)
+        val rows = progressDao.observeProgressForTitle(profileId, title.id).first()
+        for (row in rows) {
+            val snap = decodeSnapshot(row.titleSnapshotJson)
+            if (snap == null || (snap.poster == null && snap.backdrop == null && snap.title == snap.id)) {
+                progressDao.upsert(row.copy(titleSnapshotJson = encoded))
+            }
+        }
+    }
+
     private fun encodeSnapshot(card: TitleCard): String = json.encodeToString(card)
 
     private fun decodeSnapshot(raw: String?): TitleCard? =
@@ -500,4 +525,38 @@ class UserDataRepository @Inject constructor(
         positionMs = positionMs,
         label = label
     )
+
+    companion object {
+        /**
+         * Reduces raw watch-progress rows into one Continue Watching entry per title:
+         * keeps the most recently updated row per title, hides finished movies and DONE titles,
+         * and retains recently completed series episodes (`durationMs > 1L`) so shows do not
+         * disappear between episodes.
+         */
+        fun selectContinueWatching(
+            rows: List<WatchProgress>,
+            doneTitleIds: Set<String> = emptySet(),
+            limit: Int = 30
+        ): List<WatchProgress> {
+            if (rows.isEmpty()) return emptyList()
+            val latestByTitle = LinkedHashMap<String, WatchProgress>()
+            for (row in rows.sortedByDescending { it.updatedAt }) {
+                if (row.titleId !in latestByTitle) {
+                    latestByTitle[row.titleId] = row
+                }
+            }
+            return latestByTitle.values
+                .filter { entry ->
+                    if (entry.titleId in doneTitleIds) return@filter false
+                    val isMovie = entry.episodeKey == "m"
+                    if (isMovie) {
+                        !entry.isCompleted && entry.positionMs > 0L
+                    } else {
+                        (!entry.isCompleted && entry.positionMs > 0L) ||
+                            (entry.isCompleted && entry.durationMs > 1L)
+                    }
+                }
+                .take(limit)
+        }
+    }
 }

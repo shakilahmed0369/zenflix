@@ -548,20 +548,38 @@ fun MobileBrowseScreen(
         }
     }
 
-    val shouldLoadMoreGrid by remember {
+    val shouldLoadMoreGrid by remember(
+        state.canLoadMore,
+        state.hasActiveQuery,
+        state.error,
+        displayed.size
+    ) {
         derivedStateOf {
-            val lastVisible = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-            state.canLoadMore && !state.hasActiveQuery && displayed.isNotEmpty() && lastVisible >= displayed.size - 8
+            val lastVisible = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+            state.canLoadMore &&
+                !state.hasActiveQuery &&
+                state.error == null &&
+                displayed.isNotEmpty() &&
+                lastVisible >= displayed.size - 8
         }
     }
     LaunchedEffect(shouldLoadMoreGrid) {
         if (shouldLoadMoreGrid) vm.loadMore()
     }
 
-    val shouldLoadMoreList by remember {
+    val shouldLoadMoreList by remember(
+        state.canLoadMore,
+        state.hasActiveQuery,
+        state.error,
+        displayed.size
+    ) {
         derivedStateOf {
-            val lastVisible = resultsListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-            state.canLoadMore && state.hasActiveQuery && displayed.isNotEmpty() && lastVisible >= displayed.size - 8
+            val lastVisible = resultsListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+            state.canLoadMore &&
+                state.hasActiveQuery &&
+                state.error == null &&
+                displayed.isNotEmpty() &&
+                lastVisible >= displayed.size - 8
         }
     }
     LaunchedEffect(shouldLoadMoreList) {
@@ -980,6 +998,19 @@ fun MobileBrowseScreen(
                             CircularProgressIndicator(modifier = Modifier.size(26.dp))
                         }
                     }
+                } else if (state.error != null && state.canLoadMore) {
+                    item(key = "retry_more_list") {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            OutlinedButton(onClick = vm::loadMore) {
+                                Text("Load more results")
+                            }
+                        }
+                    }
                 }
             }
         } else {
@@ -1012,6 +1043,19 @@ fun MobileBrowseScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             CircularProgressIndicator(modifier = Modifier.size(28.dp))
+                        }
+                    }
+                } else if (state.error != null && state.canLoadMore) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            OutlinedButton(onClick = vm::loadMore) {
+                                Text("Load more titles")
+                            }
                         }
                     }
                 }

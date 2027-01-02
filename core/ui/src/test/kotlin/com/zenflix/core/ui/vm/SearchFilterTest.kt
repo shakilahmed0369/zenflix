@@ -221,7 +221,9 @@ class SearchFilterTest {
             defaultBrowseEnabled = true,
             remoteResults = listOf(sampleItems[0]),
             filteredRemoteResults = listOf(sampleItems[0]),
-            total = 500
+            total = 500,
+            remoteOffset = 40,
+            hasMoreRemote = true
         )
         assertTrue(defaultBrowseState.isDiscoveryMode)
         assertTrue(defaultBrowseState.canLoadMore)
@@ -232,11 +234,15 @@ class SearchFilterTest {
             filter = SearchFilter(type = SearchMediaType.ANIME, genres = listOf("Fantasy")),
             remoteResults = listOf(sampleItems[3]),
             filteredRemoteResults = listOf(sampleItems[3]),
-            total = 120
+            total = 120,
+            remoteOffset = 40,
+            hasMoreRemote = true
         )
         assertTrue(discoveryState.isDiscoveryMode)
         assertTrue(discoveryState.canLoadMore)
         assertEquals(listOf("al202"), discoveryState.displayedResults.map { it.id })
+        assertFalse(discoveryState.copy(hasMoreRemote = false).canLoadMore)
+        assertFalse(discoveryState.copy(remoteOffset = 120).canLoadMore)
 
         val loadingState = SearchUiState(query = "dark", isSearching = true)
         assertTrue(loadingState.isSearching)

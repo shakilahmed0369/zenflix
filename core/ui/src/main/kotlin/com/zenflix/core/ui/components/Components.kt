@@ -253,7 +253,7 @@ fun ContinueWatchingCard(
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "${item.remainingMinutes}m left",
+                        text = if (item.isCompleted) "Up next" else "${item.remainingMinutes}m left",
                         color = Color.White.copy(alpha = 0.85f),
                         fontSize = 11.sp
                     )

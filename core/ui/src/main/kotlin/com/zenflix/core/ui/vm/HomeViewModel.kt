@@ -87,15 +87,11 @@ class HomeViewModel @Inject constructor(
         val refreshing = values[7] as Boolean
         val err = values[8] as String?
 
-        val filteredCw = if (profile.isKids) {
-            cw.filter { entry ->
-                val age = entry.titleSnapshot?.age ?: 0
-                age in 1..(profile.kidMaxAge ?: 0)
-            }
-        } else {
-            cw
-        }
         val allowAdultAnime = settings.allowAdultAnimeSources && !profile.isKids
+        val filteredCw = cw.filter { entry ->
+            val snap = entry.titleSnapshot ?: return@filter false
+            catalogRepo.filterForProfile(listOf(snap), profile, allowAdultAnime).isNotEmpty()
+        }
         val cwIds = filteredCw.mapTo(HashSet()) { it.titleId }
         val curatedHero = catalogRepo.filterForProfile(feed?.heroItems.orEmpty(), profile, allowAdultAnime)
         val filteredFresh = freshRails.mapNotNull { rail ->

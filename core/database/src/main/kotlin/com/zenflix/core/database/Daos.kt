@@ -26,7 +26,7 @@ interface ProfileDao {
 
 @Dao
 interface WatchProgressDao {
-    @Query("SELECT * FROM watch_progress WHERE profileId = :profileId AND isCompleted = 0 AND positionMs > 0 ORDER BY updatedAt DESC LIMIT 30")
+    @Query("SELECT * FROM watch_progress WHERE profileId = :profileId AND positionMs > 0 ORDER BY updatedAt DESC LIMIT 150")
     fun observeContinueWatching(profileId: String): Flow<List<WatchProgressEntity>>
 
     @Query("SELECT * FROM watch_progress WHERE profileId = :profileId AND titleId = :titleId")
